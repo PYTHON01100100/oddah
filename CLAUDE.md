@@ -27,7 +27,7 @@ Heavy lifting uses browser APIs and three libraries: `pdf-lib` (PDF merge), `jsz
 
 ## PWA
 
-[public/sw.js](public/sw.js) is a hand-written cache-first service worker (cache name `oddah-v1`), registered in [src/main.tsx](src/main.tsx) on `load`. Because it is cache-first, bump the `CACHE` name when shipping changes or users will keep stale assets. `public/manifest.webmanifest` and `index.html` use root-absolute paths (`/sw.js`, `/manifest.webmanifest`), so the app must be served from the domain root.
+[public/sw.js](public/sw.js) is a hand-written cache-first service worker (cache name `oddah-v2`), registered in [src/main.tsx](src/main.tsx) on `load`. Because it is cache-first, bump the `CACHE` name when shipping changes or users will keep stale assets. All paths are relative (`base: './'` in `vite.config.ts`; the SW registers via `import.meta.env.BASE_URL`), so it works on GitHub Pages subpaths. `.github/workflows/deploy.yml` builds and deploys to Pages on push to `main`.
 
 ## Notes
 
