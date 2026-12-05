@@ -34,7 +34,9 @@ npm run lint      # run Oxlint
 
 ## Hosting
 
-Run `npm run build` and deploy the `dist/` folder to any static host. The app must be served from the **domain root**, because `index.html` and the service worker use root-absolute paths such as `/sw.js` and `/manifest.webmanifest`.
+Run `npm run build` and deploy the `dist/` folder to any static host. All paths are relative (`base: './'`), so it works from a domain root or a subpath such as GitHub Pages (`/oddah/`).
+
+**GitHub Pages:** set Settings → Pages → Source to *GitHub Actions*. The workflow in `.github/workflows/deploy.yml` builds and deploys on every push to `main`.
 
 When you ship changes, bump the `CACHE` name in `public/sw.js`. The service worker is cache-first, so users would otherwise keep stale assets.
 

@@ -36,7 +36,9 @@ npm run lint      # تشغيل Oxlint
 
 ## الاستضافة
 
-نفّذ `npm run build` ثم ارفع مجلد `dist/` إلى أي استضافة ثابتة. يجب أن يعمل التطبيق من **جذر النطاق (domain root)** لأن `index.html` وملف الـ Service Worker يستخدمان مسارات مطلقة مثل `/sw.js` و`/manifest.webmanifest`.
+نفّذ `npm run build` ثم ارفع مجلد `dist/` إلى أي استضافة ثابتة. جميع المسارات نسبية (`base: './'`)، لذا يعمل التطبيق من جذر النطاق أو من مسار فرعي مثل GitHub Pages (`/oddah/`).
+
+**GitHub Pages:** من Settings ← Pages اجعل Source هو *GitHub Actions*. ملف `.github/workflows/deploy.yml` يبني المشروع وينشره عند كل push إلى `main`.
 
 عند نشر أي تغييرات، غيّر اسم `CACHE` في `public/sw.js`. فالـ Service Worker يعتمد التخزين المؤقت أولًا، وبدون ذلك سيبقى المستخدمون على ملفات قديمة.
 
