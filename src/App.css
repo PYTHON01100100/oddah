@@ -1057,6 +1057,94 @@ footer {
 .weighted-error { grid-column: 3; color: #d64545; font-size: 12px; }
 .weighted-status { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .weighted-formula { margin: 10px 0 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.adhkar-tool { display: grid; gap: 16px; --gold: #c9a45c; }
+.adhkar-top,
+.adhkar-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  padding: 18px 20px;
+}
+.adhkar-top { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+.adhkar-switch { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.adhkar-switch button,
+.adhkar-tools button,
+.adhkar-actions button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.adhkar-switch button { border-color: transparent; padding: 9px 18px; font-size: 15px; font-weight: 600; }
+.adhkar-switch button.selected { background: var(--accent); color: white; }
+.adhkar-tools { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.adhkar-tools button:disabled { opacity: .4; cursor: not-allowed; }
+.adhkar-progress { grid-column: 1 / -1; display: grid; gap: 7px; color: var(--muted); font-size: 13px; }
+.adhkar-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.adhkar-bar i { display: block; height: 100%; background: var(--gold); transition: width .25s ease; }
+.adhkar-note,
+.adhkar-source { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
+.adhkar-note { border-inline-start: 3px solid var(--gold); padding-inline-start: 10px; color: var(--ink); font-size: 13px; }
+.adhkar-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.adhkar-card { display: grid; gap: 12px; transition: opacity .2s ease, border-color .2s ease; }
+.adhkar-card.done { opacity: .55; border-color: var(--gold); }
+.adhkar-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.adhkar-index {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  color: var(--gold);
+  font-size: 12px;
+  flex: none;
+}
+.adhkar-card h4 { margin: 0; color: var(--gold); font-size: 17px; }
+.adhkar-times { margin-inline-start: auto; color: var(--muted); font-size: 13px; }
+.adhkar-text {
+  margin: 0;
+  font-family: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Arabic Typesetting", "Sakkal Majalla", "Times New Roman", serif;
+  line-height: 2.05;
+  text-align: right;
+  color: var(--ink);
+}
+.adhkar-virtue {
+  margin: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.8;
+  text-align: right;
+}
+.adhkar-virtue b { color: var(--gold); }
+.adhkar-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.adhkar-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 96px;
+  justify-content: center;
+  border: 1.5px solid var(--gold);
+  border-radius: 999px;
+  padding: 8px 18px;
+  background: transparent;
+  color: var(--gold);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+.adhkar-counter strong { font-size: 20px; }
+.adhkar-counter small { font-size: 12px; font-weight: 500; }
+.adhkar-counter:not(:disabled):active { transform: scale(.96); }
+.adhkar-counter:disabled { cursor: default; }
+.adhkar-actions { display: flex; gap: 6px; }
+.adhkar-complete { margin: 0; text-align: center; color: var(--gold); font-weight: 700; }
 .tool-guide summary { cursor: pointer; font-weight: 600; }
 .tool-guide details p { margin-top: 9px; }
 @media (max-width: 760px) {
@@ -1134,6 +1222,11 @@ footer {
   .gpa-summary dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .weighted-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .weighted-head { display: none; }
+  .adhkar-top { grid-template-columns: 1fr; }
+  .adhkar-switch button { flex: 1; }
+  .adhkar-tools { justify-content: flex-start; }
+  .adhkar-top,
+  .adhkar-card { padding: 16px; }
   .weighted-row { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); }
   .subnet-inputs { grid-template-columns: 1fr; }
   .subnet-inputs .primary { width: 100%; }
