@@ -208,7 +208,7 @@ const tools: Tool[] = [
   },
   {
     id: "emoji",
-    category: "text",
+    category: "design",
     icon: "😀",
     name: "Emoji & Currency Picker",
     ar: "منتقي الإيموجي والعملات",

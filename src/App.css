@@ -635,9 +635,8 @@ footer {
 }
 .emoji-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
 .emoji-tabs button {
   flex: 0 0 auto;
