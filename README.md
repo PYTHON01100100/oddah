@@ -4,7 +4,7 @@
 
 A collection of private browser tools: images, PDF, JSON/CSV, hashing, QR codes, passwords, colors, invoices and more.
 
-> Inspired by [jellykit.site](https://jellykit.site/).
+> Inspired by [jellykit.site](https://jellykit.site/) and [issam.si/en/toolkit](https://issam.si/en/toolkit).
 
 ## Client-side only
 
@@ -42,4 +42,4 @@ When you ship changes, bump the `CACHE` name in `public/sw.js`. The service work
 
 ## Credits
 
-Inspired by [jellykit.site](https://jellykit.site/).
+Inspired by [jellykit.site](https://jellykit.site/) and [issam.si/en/toolkit](https://issam.si/en/toolkit).

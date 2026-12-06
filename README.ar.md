@@ -6,7 +6,7 @@
 
 مجموعة أدوات خاصة تعمل داخل المتصفح: الصور، ملفات PDF، JSON/CSV، التجزئة (Hash)، رموز QR، كلمات المرور، الألوان، الفواتير وغيرها.
 
-> مستوحى من [jellykit.site](https://jellykit.site/).
+> مستوحى من [jellykit.site](https://jellykit.site/) و[issam.si/en/toolkit](https://issam.si/en/toolkit).
 
 ## يعمل بالكامل على جهة العميل
 
@@ -44,6 +44,6 @@ npm run lint      # تشغيل Oxlint
 
 ## شكر وتقدير
 
-مستوحى من [jellykit.site](https://jellykit.site/).
+مستوحى من [jellykit.site](https://jellykit.site/) و[issam.si/en/toolkit](https://issam.si/en/toolkit).
 
 </div>
