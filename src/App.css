@@ -1038,8 +1038,10 @@ footer {
 }
 .weighted-head { margin-top: 18px; color: var(--muted); font-size: 12px; }
 .weighted-rows { display: grid; gap: 8px; margin-top: 8px; }
-.weighted-row > span { font-size: 14px; font-weight: 600; }
-.weighted-row input {
+.weighted-include { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; font-size: 14px; font-weight: 600; }
+.weighted-include input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.weighted-include-hint { margin-top: 12px; }
+.weighted-row > input {
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
@@ -1049,9 +1051,9 @@ footer {
   color: var(--ink);
   font: inherit;
 }
-.weighted-row input[aria-invalid="true"] { border-color: #d64545; }
-.weighted-row.off > span,
-.weighted-row input:disabled { opacity: .45; }
+.weighted-row > input[aria-invalid="true"] { border-color: #d64545; }
+.weighted-row.off .weighted-include span,
+.weighted-row > input:disabled { opacity: .45; }
 .weighted-error { grid-column: 3; color: #d64545; font-size: 12px; }
 .weighted-status { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .weighted-formula { margin: 10px 0 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }

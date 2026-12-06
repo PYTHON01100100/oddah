@@ -1455,7 +1455,8 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
     const parsed = Number(value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace("٫", "."));
     return Number.isFinite(parsed) ? parsed : NaN;
   };
-  const weightOf = (key: WeightKey) => Math.min(100, Math.max(0, num(weights[key]) || 0));
+  const [included, setIncluded] = useState<Record<WeightKey, boolean>>({ highSchool: true, qudurat: true, tahsili: true, step: false });
+  const weightOf = (key: WeightKey) => included[key] ? Math.min(100, Math.max(0, num(weights[key]) || 0)) : 0;
   const active = weightKeys.filter((key) => weightOf(key) > 0);
   const totalWeight = weightKeys.reduce((sum, key) => sum + weightOf(key), 0);
   const activePreset = weightPresets.find((preset) => weightKeys.every((key) => preset.weights[key] === weightOf(key)))?.id || "custom";
@@ -1471,8 +1472,10 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
   const contribution = (key: WeightKey) => (num(scores[key]) || 0) * weightOf(key) / 100;
   const result = ready ? Math.round(active.reduce((sum, key) => sum + contribution(key), 0) * 100) / 100 : 0;
   const formula = active.map((key) => `(${t(weightLabels[key][2], weightLabels[key][3])} × ${weightOf(key)}%)`).join(" + ");
-  const applyPreset = (preset: (typeof weightPresets)[number]) =>
+  const applyPreset = (preset: (typeof weightPresets)[number]) => {
     setWeights(Object.fromEntries(weightKeys.map((key) => [key, String(preset.weights[key])])) as Record<WeightKey, string>);
+    setIncluded(Object.fromEntries(weightKeys.map((key) => [key, preset.weights[key] > 0])) as Record<WeightKey, boolean>);
+  };
   return (
     <div className="gpa-tool weighted-tool">
       <section className="gpa-setup">
@@ -1496,15 +1499,19 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
           <div><p className="eyebrow">{t("YOUR SCORES", "درجاتك")}</p><h3>{t("Weights and scores", "الأوزان والدرجات")}</h3></div>
           <span className={weightsOk ? "weighted-total ok" : "weighted-total bad"}>{t("Total weight", "مجموع الأوزان")}: {totalWeight}%</span>
         </div>
-        <div className="weighted-head"><span>{t("Component", "المكوّن")}</span><span>{t("Weight %", "الوزن %")}</span><span>{t("Your score (0–100)", "درجتك (0–100)")}</span></div>
+        <p className="gpa-hint weighted-include-hint">{t("Tick only the parts your university counts. Some universities use Qudurat and Tahsili only.", "حدّد فقط المكوّنات التي تحتسبها جامعتك. بعض الجامعات تعتمد القدرات والتحصيلي فقط.")}</p>
+        <div className="weighted-head"><span>{t("Counted?", "محتسب؟")}</span><span>{t("Weight %", "الوزن %")}</span><span>{t("Your score (0–100)", "درجتك (0–100)")}</span></div>
         <div className="weighted-rows">
           {weightKeys.map((key) => {
             const off = weightOf(key) === 0;
             const error = off ? "" : scoreError(key);
             return (
               <div className={off ? "weighted-row off" : "weighted-row"} key={key}>
-                <span>{t(weightLabels[key][0], weightLabels[key][1])}</span>
-                <input type="number" min="0" max="100" step="1" inputMode="numeric" aria-label={`${t(weightLabels[key][0], weightLabels[key][1])} — ${t("weight", "الوزن")}`} value={weights[key]} onChange={(event) => setWeights((items) => ({ ...items, [key]: event.target.value }))} />
+                <label className="weighted-include">
+                  <input type="checkbox" checked={included[key]} onChange={(event) => setIncluded((items) => ({ ...items, [key]: event.target.checked }))} />
+                  <span>{t(weightLabels[key][0], weightLabels[key][1])}</span>
+                </label>
+                <input type="number" min="0" max="100" step="1" inputMode="numeric" disabled={!included[key]} aria-label={`${t(weightLabels[key][0], weightLabels[key][1])} — ${t("weight", "الوزن")}`} value={included[key] ? weights[key] : ""} placeholder={included[key] ? "0" : "—"} onChange={(event) => setWeights((items) => ({ ...items, [key]: event.target.value }))} />
                 <input type="text" inputMode="decimal" placeholder={off ? t("Not counted", "غير محتسب") : "0–100"} disabled={off} aria-invalid={Boolean(error)} aria-label={`${t(weightLabels[key][0], weightLabels[key][1])} — ${t("score", "الدرجة")}`} value={off ? "" : scores[key]} onChange={(event) => setScores((items) => ({ ...items, [key]: event.target.value }))} />
                 {error && <small className="weighted-error">{error}</small>}
               </div>
