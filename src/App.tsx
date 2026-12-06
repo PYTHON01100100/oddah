@@ -599,7 +599,21 @@ const prayerSchedule = (date: Date, latitude: number, longitude: number) => {
 };
 
 function App() {
-  const [lang, setLang] = useState<Lang>("en");
+  // Arabic is the default; a visitor's own choice is remembered on this device.
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return localStorage.getItem("oddah-lang") === "en" ? "en" : "ar";
+    } catch {
+      return "ar";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    try {
+      localStorage.setItem("oddah-lang", lang);
+    } catch { /* storage unavailable */ }
+  }, [lang]);
   const [dark, setDark] = useState(true);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
