@@ -42,6 +42,10 @@ npm run lint      # تشغيل Oxlint
 
 عند نشر أي تغييرات، غيّر اسم `CACHE` في `public/sw.js`. فالـ Service Worker يعتمد التخزين المؤقت أولًا، وبدون ذلك سيبقى المستخدمون على ملفات قديمة.
 
+## المساهمة والدعم
+
+راجع [CONTRIBUTING.md](CONTRIBUTING.md) للمساهمة و[SPONSOR.md](SPONSOR.md) لدعم المشروع (☕ [اشترِ لي قهوة](https://buymeacoffee.com/AbdulrahmanAlmyman)).
+
 ## شكر وتقدير
 
 مستوحى من [jellykit.site](https://jellykit.site/) و[issam.si/en/toolkit](https://issam.si/en/toolkit).

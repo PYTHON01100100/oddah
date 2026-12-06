@@ -40,6 +40,10 @@ Run `npm run build` and deploy the `dist/` folder to any static host. All paths 
 
 When you ship changes, bump the `CACHE` name in `public/sw.js`. The service worker is cache-first, so users would otherwise keep stale assets.
 
+## Contributing & support
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute and [SPONSOR.md](SPONSOR.md) to support the project (☕ [Buy me a coffee](https://buymeacoffee.com/AbdulrahmanAlmyman)).
+
 ## Credits
 
 Inspired by [jellykit.site](https://jellykit.site/) and [issam.si/en/toolkit](https://issam.si/en/toolkit).
