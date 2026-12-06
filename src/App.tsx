@@ -189,6 +189,15 @@ const tools: Tool[] = [
     kind: "uuid",
   },
   {
+    id: "subnet",
+    category: "developer",
+    icon: "◫",
+    name: "IP Subnet Calculator",
+    ar: "حاسبة الشبكات الفرعية IP",
+    description: "Calculate IPv4 and IPv6 network ranges, masks and usable host details locally.",
+    kind: "subnet",
+  },
+  {
     id: "text",
     category: "text",
     icon: "✎",
@@ -353,6 +362,7 @@ const arabicDescriptions: Record<string, string> = {
   hash: "أنشئ بصمة SHA-256 باستخدام Web Crypto.",
   regex: "اعثر على الروابط وعناوين البريد الإلكتروني داخل النص.",
   uuid: "أنشئ معرّفات UUID v4 آمنة.",
+  subnet: "احسب نطاقات IPv4 وIPv6 والأقنعة وتفاصيل العناوين القابلة للاستخدام محليًا.",
   text: "قصّ النص ورتّبه وأزل التكرار واحسبه.",
   markdown: "اكتب Markdown مع معاينة محلية مباشرة.",
   emoji: "ابحث واجمع وانسخ الإيموجي الرسمية ورموز العملات محليًا.",
@@ -411,6 +421,84 @@ const safeEval = (v: string) => {
   } catch {
     return "—";
   }
+};
+const ipv4ToNumber = (value: string) => {
+  const parts = value.trim().split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d+$/.test(part))) return null;
+  const octets = parts.map(Number);
+  if (octets.some((octet) => octet < 0 || octet > 255)) return null;
+  return octets.reduce((result, octet) => result * 256 + octet, 0);
+};
+const numberToIpv4 = (value: number) =>
+  [24, 16, 8, 0].map((shift) => Math.floor(value / 2 ** shift) % 256).join(".");
+const ipv4Mask = (prefix: number) =>
+  prefix === 0 ? 0 : 2 ** 32 - 2 ** (32 - prefix);
+const subnetClass = (first: number) =>
+  first < 128 ? "A" : first < 192 ? "B" : first < 224 ? "C" : first < 240 ? "D" : "E";
+const calculateIpv4Subnet = (address: string, prefix: number) => {
+  const value = ipv4ToNumber(address);
+  if (value === null || prefix < 0 || prefix > 32 || !Number.isInteger(prefix))
+    return { ok: false as const, message: "Enter a valid IPv4 address and CIDR prefix." };
+  const total = 2 ** (32 - prefix);
+  const network = Math.floor(value / total) * total;
+  const broadcast = network + total - 1;
+  const usable = prefix <= 30 ? Math.max(0, total - 2) : prefix === 31 ? 2 : 1;
+  return {
+    ok: true as const,
+    address: value,
+    network,
+    broadcast,
+    mask: ipv4Mask(prefix),
+    wildcard: 2 ** 32 - 1 - ipv4Mask(prefix),
+    total,
+    usable,
+    firstHost: prefix === 32 ? network : prefix === 31 ? network : network + 1,
+    lastHost: prefix === 32 ? network : prefix === 31 ? broadcast : broadcast - 1,
+    className: subnetClass(Math.floor(value / 2 ** 24)),
+  };
+};
+const parseIpv6 = (value: string) => {
+  const input = value.trim().toLowerCase();
+  if (!input || input.split("::").length > 2 || input.includes(".")) return null;
+  const [left = "", right = ""] = input.split("::");
+  const start = left ? left.split(":") : [];
+  const end = right ? right.split(":") : [];
+  if ([...start, ...end].some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+  if ((input.includes("::") && start.length + end.length >= 8) || (!input.includes("::") && start.length !== 8)) return null;
+  const groups = input.includes("::")
+    ? [...start, ...Array(8 - start.length - end.length).fill("0"), ...end]
+    : start;
+  return BigInt(`0x${groups.map((part) => part.padStart(4, "0")).join("")}`);
+};
+const formatIpv6 = (value: bigint) => {
+  const groups = Array.from({ length: 8 }, (_, index) =>
+    ((value >> BigInt((7 - index) * 16)) & 0xffffn).toString(16),
+  );
+  let bestStart = -1, bestLength = 0, runStart = -1;
+  for (let index = 0; index <= groups.length; index += 1) {
+    if (index < groups.length && groups[index] === "0") {
+      if (runStart === -1) runStart = index;
+    } else if (runStart !== -1) {
+      if (index - runStart > bestLength) {
+        bestStart = runStart;
+        bestLength = index - runStart;
+      }
+      runStart = -1;
+    }
+  }
+  if (bestLength < 2) return groups.join(":");
+  const before = groups.slice(0, bestStart).join(":");
+  const after = groups.slice(bestStart + bestLength).join(":");
+  return before && after ? `${before}::${after}` : before ? `${before}::` : after ? `::${after}` : "::";
+};
+const calculateIpv6Subnet = (address: string, prefix: number) => {
+  const value = parseIpv6(address);
+  if (value === null || prefix < 0 || prefix > 128 || !Number.isInteger(prefix))
+    return { ok: false as const, message: "Enter a valid IPv6 address and prefix." };
+  const all = (1n << 128n) - 1n;
+  const mask = prefix === 0 ? 0n : all ^ ((1n << BigInt(128 - prefix)) - 1n);
+  const network = value & mask;
+  return { ok: true as const, network, last: network | (all ^ mask), mask };
 };
 
 type RegionalField = {
@@ -961,7 +1049,9 @@ function ToolPanel({
           <p>{toolDescription(tool, lang)}</p>
         </div>
       </div>
-      {tool.kind === "emoji" ? (
+      {tool.kind === "subnet" ? (
+        <SubnetCalculator lang={lang} />
+      ) : tool.kind === "emoji" ? (
         <EmojiTool lang={lang} />
       ) : tool.kind === "regional" ? (
         tool.id === "hijri-converter" ? (
@@ -1165,7 +1255,7 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
   const ar = lang === "ar";
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const fileTool = ["image", "pdf", "file", "zip", "media"].includes(tool.kind);
-  const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji"].includes(tool.kind);
+  const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji", "subnet"].includes(tool.kind);
   const instantTool = tool.id === "hijri-converter";
   return (
     <section className="tool-guide">
@@ -1196,6 +1286,99 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
         </details>
       </article>
     </section>
+  );
+}
+
+function SubnetCalculator({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const [ipv4, setIpv4] = useState("192.168.1.42");
+  const [prefix4, setPrefix4] = useState("24");
+  const [ipv6, setIpv6] = useState("2001:db8:85a3::8a2e:370:7334");
+  const [prefix6, setPrefix6] = useState("64");
+  const [ipv4Result, setIpv4Result] = useState(() => calculateIpv4Subnet("192.168.1.42", 24));
+  const [ipv6Result, setIpv6Result] = useState(() => calculateIpv6Subnet("2001:db8:85a3::8a2e:370:7334", 64));
+  const runIpv4 = () => setIpv4Result(calculateIpv4Subnet(ipv4, Number(prefix4)));
+  const runIpv6 = () => setIpv6Result(calculateIpv6Subnet(ipv6, Number(prefix6)));
+  const number = (value: number) => new Intl.NumberFormat(ar ? "ar-SA" : "en-US").format(value);
+  const details = (items: Array<[string, string, string]>) => (
+    <dl className="subnet-results">
+      {items.map(([key, english, arabic]) => (
+        <div key={key}>
+          <dt>{t(english, arabic)}</dt>
+          <dd>{key}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return (
+    <div className="subnet-tool">
+      <section className="subnet-card">
+        <div className="subnet-heading">
+          <div>
+            <p className="eyebrow">IPv4</p>
+            <h3>{t("IPv4 subnet", "الشبكة الفرعية IPv4")}</h3>
+          </div>
+          <span>{t("CIDR", "ترميز CIDR")}</span>
+        </div>
+        <div className="subnet-inputs">
+          <label>
+            {t("IP address", "عنوان IP")}
+            <input value={ipv4} onChange={(event) => setIpv4(event.target.value)} inputMode="decimal" placeholder="192.168.1.42" />
+          </label>
+          <label>
+            {t("Prefix length", "طول البادئة")}
+            <select value={prefix4} onChange={(event) => setPrefix4(event.target.value)}>
+              {Array.from({ length: 33 }, (_, value) => <option key={value} value={value}>/{value} — {numberToIpv4(ipv4Mask(value))}</option>)}
+            </select>
+          </label>
+          <button className="primary" onClick={runIpv4}>{t("Calculate IPv4", "احسب IPv4")}</button>
+        </div>
+        <div className="subnet-output" aria-live="polite">
+          {ipv4Result.ok ? details([
+            [`${numberToIpv4(ipv4Result.network)}/${prefix4}`, "Network", "عنوان الشبكة"],
+            [numberToIpv4(ipv4Result.mask), "Subnet mask", "قناع الشبكة"],
+            [numberToIpv4(ipv4Result.wildcard), "Wildcard mask", "القناع المعكوس"],
+            [numberToIpv4(ipv4Result.broadcast), "Broadcast address", "عنوان البث"],
+            [`${numberToIpv4(ipv4Result.firstHost)} – ${numberToIpv4(ipv4Result.lastHost)}`, "Usable range", "نطاق العناوين القابلة للاستخدام"],
+            [number(ipv4Result.usable), "Usable addresses", "العناوين القابلة للاستخدام"],
+            [`${t("Class", "الفئة")} ${ipv4Result.className}`, "IP class", "فئة العنوان"],
+          ]) : <p className="subnet-error">{t(ipv4Result.message, "أدخل عنوان IPv4 وبادئة CIDR صالحين.")}</p>}
+        </div>
+      </section>
+
+      <section className="subnet-card">
+        <div className="subnet-heading">
+          <div>
+            <p className="eyebrow">IPv6</p>
+            <h3>{t("IPv6 subnet", "الشبكة الفرعية IPv6")}</h3>
+          </div>
+          <span>{t("128-bit", "128 بت")}</span>
+        </div>
+        <div className="subnet-inputs">
+          <label>
+            {t("IPv6 address", "عنوان IPv6")}
+            <input value={ipv6} onChange={(event) => setIpv6(event.target.value)} placeholder="2001:db8::1" />
+          </label>
+          <label>
+            {t("Prefix length", "طول البادئة")}
+            <select value={prefix6} onChange={(event) => setPrefix6(event.target.value)}>
+              {Array.from({ length: 129 }, (_, value) => <option key={value} value={value}>/{value}</option>)}
+            </select>
+          </label>
+          <button className="primary" onClick={runIpv6}>{t("Calculate IPv6", "احسب IPv6")}</button>
+        </div>
+        <div className="subnet-output" aria-live="polite">
+          {ipv6Result.ok ? details([
+            [`${formatIpv6(ipv6Result.network)}/${prefix6}`, "Network prefix", "بادئة الشبكة"],
+            [formatIpv6(ipv6Result.last), "Last address", "آخر عنوان في النطاق"],
+            [formatIpv6(ipv6Result.mask), "Subnet mask", "قناع الشبكة"],
+            [`2^${128 - Number(prefix6)}`, "Addresses in subnet", "عدد العناوين في الشبكة"],
+          ]) : <p className="subnet-error">{t(ipv6Result.message, "أدخل عنوان IPv6 وبادئة صالحين.")}</p>}
+        </div>
+      </section>
+      <p className="subnet-note">{t("All calculations run locally. IPv4 /31 and /32 are treated as point-to-point and host-route prefixes.", "تُجرى كل الحسابات محليًا. تُعامل بادئتا IPv4 ‏/31 و/32 كبادئات ربط نقطي ومسار مضيف.")}</p>
+    </div>
   );
 }
 

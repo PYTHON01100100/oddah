@@ -594,6 +594,81 @@ footer {
 .tasbih span,
 .tasbih small { color: var(--muted); }
 .tasbih > div { display: flex; gap: 9px; }
+.subnet-tool {
+  display: grid;
+  gap: 16px;
+}
+.subnet-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  padding: 20px;
+}
+.subnet-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+.subnet-heading h3 { margin: 5px 0 0; font-size: 21px; }
+.subnet-heading > span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font: 12px "DM Mono", monospace;
+}
+.subnet-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(170px, .8fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-top: 19px;
+}
+.subnet-inputs label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.subnet-inputs input,
+.subnet-inputs select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+.subnet-inputs .primary { height: 42px; white-space: nowrap; }
+.subnet-output {
+  margin-top: 19px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+.subnet-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+}
+.subnet-results > div {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 11px;
+}
+.subnet-results dt { color: var(--muted); font-size: 12px; }
+.subnet-results dd {
+  overflow-wrap: anywhere;
+  margin: 5px 0 0;
+  color: var(--ink);
+  font: 13px/1.45 "DM Mono", monospace;
+}
+.subnet-error { margin: 0; color: #ff9ea8; }
+.subnet-note { margin: 0 4px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .emoji-tool {
   display: grid;
   gap: 18px;
@@ -901,6 +976,9 @@ footer {
     flex-direction: column;
   }
   .regional-grid { grid-template-columns: 1fr; }
+  .subnet-inputs { grid-template-columns: 1fr; }
+  .subnet-inputs .primary { width: 100%; }
+  .subnet-results { grid-template-columns: 1fr; }
   .emoji-toolbar,
   .emoji-collection { align-items: stretch; flex-direction: column; }
   .emoji-toolbar p { text-align: start; }
