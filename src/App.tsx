@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
 import QRCode from "qrcode";
 import emojiSource from "emoji-datasource/emoji.json";
+import { type AdhkarTime, adhkarFor } from "./adhkar";
 import "./App.css";
 
 type Lang = "en" | "ar";
@@ -368,6 +369,15 @@ const tools: Tool[] = [
     description: "Combine high-school GPA, Qudurat, Tahsili and STEP scores into a university admission weighted score.",
     kind: "weighted",
   },
+  {
+    id: "adhkar",
+    category: "islamic",
+    icon: "☀",
+    name: "Morning & Evening Adhkar",
+    ar: "أذكار الصباح والمساء",
+    description: "Read the morning and evening adhkar from Hisn al-Muslim with a tap counter for each one.",
+    kind: "adhkar",
+  },
   ...regionalTools,
 ];
 const arabicDescriptions: Record<string, string> = {
@@ -421,6 +431,7 @@ const arabicDescriptions: Record<string, string> = {
   "national-address": "تحقق محليًا من صيغة العنوان الوطني السعودي الأساسية.",
   "riyal-symbol": "انسخ رمز الريال السعودي ونقطة يونيكود الخاصة به.",
   "saudi-gpa": "احسب المعدل الفصلي والتراكمي على سُلّم جامعي من 4 أو 5 نقاط.",
+  adhkar: "اقرأ أذكار الصباح والمساء من حصن المسلم مع عدّاد لكل ذكر.",
   "weighted-score": "اجمع نسبة الثانوية ودرجات القدرات والتحصيلي وستيب في النسبة الموزونة للقبول الجامعي.",
 };
 const toolDescription = (tool: Tool, lang: Lang) =>
@@ -588,7 +599,21 @@ const prayerSchedule = (date: Date, latitude: number, longitude: number) => {
 };
 
 function App() {
-  const [lang, setLang] = useState<Lang>("en");
+  // Arabic is the default; a visitor's own choice is remembered on this device.
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return localStorage.getItem("oddah-lang") === "en" ? "en" : "ar";
+    } catch {
+      return "ar";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    try {
+      localStorage.setItem("oddah-lang", lang);
+    } catch { /* storage unavailable */ }
+  }, [lang]);
   const [dark, setDark] = useState(true);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -1073,6 +1098,8 @@ function ToolPanel({
         <GpaCalculator lang={lang} />
       ) : tool.kind === "weighted" ? (
         <WeightedScoreCalculator lang={lang} />
+      ) : tool.kind === "adhkar" ? (
+        <AdhkarTool lang={lang} />
       ) : tool.kind === "subnet" ? (
         <SubnetCalculator lang={lang} />
       ) : tool.kind === "emoji" ? (
@@ -1282,6 +1309,7 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
   const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji", "subnet", "gpa", "weighted"].includes(tool.kind);
   const instantTool = tool.id === "hijri-converter";
   const weighted = tool.kind === "weighted";
+  const reader = tool.kind === "adhkar";
   const liveCalculator = tool.kind === "gpa" || weighted;
   return (
     <section className="tool-guide">
@@ -1294,9 +1322,9 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
         <p className="eyebrow">{t("HOW TO USE IT", "طريقة الاستخدام")}</p>
         <h3>{t("How to use it", "طريقة الاستخدام")}</h3>
         <ol>
-          <li>{fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
-          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : weighted ? t("Pick your university's weights, or type custom weights that add up to 100%.", "اختر أوزان جامعتك، أو أدخل أوزانًا مخصصة مجموعها 100%.") : liveCalculator ? t("The term and cumulative results update as you change courses.", "تتحدّث نتائج الفصل والتراكمي عند تعديل المقررات.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
-          <li>{weighted ? t("Review the weighted score and the formula shown below.", "راجع النسبة الموزونة والمعادلة الظاهرة بالأسفل.") : liveCalculator ? t("Review the GPA, points and classification shown below.", "راجع المعدل والنقاط والتقدير الظاهرين بالأسفل.") : t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
+          <li>{reader ? t("Choose Morning or Evening; the list switches to that time's adhkar.", "اختر الصباح أو المساء لتظهر أذكار ذلك الوقت.") : fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
+          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : reader ? t("Tap a dhikr's counter each time you say it; it is marked done when the count is complete.", "اضغط على عدّاد الذكر في كل مرة تقوله، ويُعلَّم كمكتمل عند انتهاء العدد.") : weighted ? t("Pick your university's weights, or type custom weights that add up to 100%.", "اختر أوزان جامعتك، أو أدخل أوزانًا مخصصة مجموعها 100%.") : liveCalculator ? t("The term and cumulative results update as you change courses.", "تتحدّث نتائج الفصل والتراكمي عند تعديل المقررات.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
+          <li>{reader ? t("Use Copy to share a dhikr's text, and Reset to start again.", "استخدم زر النسخ لمشاركة نص الذكر، وزر البدء من جديد لإعادة العدّ.") : weighted ? t("Review the weighted score and the formula shown below.", "راجع النسبة الموزونة والمعادلة الظاهرة بالأسفل.") : liveCalculator ? t("Review the GPA, points and classification shown below.", "راجع المعدل والنقاط والتقدير الظاهرين بالأسفل.") : t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
         </ol>
       </article>
       <article>
@@ -1544,6 +1572,92 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
           </dl>
         </article>
       </section>
+    </div>
+  );
+}
+
+const arabicTimes = (count: number) =>
+  count === 1 ? "مرة واحدة" : count === 2 ? "مرتان" : count <= 10 ? `${count.toLocaleString("ar-SA")} مرات` : `${count.toLocaleString("ar-SA")} مرة`;
+const adhkarFontSizes = [22, 26, 30, 34];
+
+function AdhkarTool({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const [time, setTime] = useState<AdhkarTime>(() => {
+    const hour = new Date().getHours();
+    return hour >= 4 && hour < 15 ? "morning" : "evening";
+  });
+  const [done, setDone] = useState<Record<string, number>>({});
+  const [fontIndex, setFontIndex] = useState(1);
+  const [copied, setCopied] = useState("");
+  const items = adhkarFor(time);
+  const key = (id: string) => `${time}:${id}`;
+  const countOf = (id: string) => done[key(id)] || 0;
+  const finished = items.filter((item) => countOf(item.id) >= item.count).length;
+  const tap = (id: string, count: number) =>
+    setDone((state) => ({ ...state, [key(id)]: Math.min(count, (state[key(id)] || 0) + 1) }));
+  const reset = () => setDone((state) => Object.fromEntries(Object.entries(state).filter(([k]) => !k.startsWith(`${time}:`))));
+  const shareText = (item: (typeof items)[number]) =>
+    `${item.text}${item.count > 1 ? ` (${arabicTimes(item.count)})` : ""}`;
+  const copyItem = async (item: (typeof items)[number]) => {
+    try {
+      await copy(shareText(item));
+      setCopied(item.id);
+      window.setTimeout(() => setCopied((current) => current === item.id ? "" : current), 1600);
+    } catch { /* clipboard blocked */ }
+  };
+  const shareItem = async (item: (typeof items)[number]) => {
+    if (navigator.share) {
+      try { await navigator.share({ text: shareText(item) }); } catch { /* cancelled */ }
+    } else copyItem(item);
+  };
+  return (
+    <div className="adhkar-tool">
+      <section className="adhkar-top">
+        <div className="adhkar-switch" role="tablist" aria-label={t("Time of day", "وقت الأذكار")}>
+          <button role="tab" aria-selected={time === "morning"} className={time === "morning" ? "selected" : ""} onClick={() => setTime("morning")}>☀ {t("Morning", "الصباح")}</button>
+          <button role="tab" aria-selected={time === "evening"} className={time === "evening" ? "selected" : ""} onClick={() => setTime("evening")}>☾ {t("Evening", "المساء")}</button>
+        </div>
+        <div className="adhkar-tools">
+          <button onClick={() => setFontIndex((i) => Math.max(0, i - 1))} disabled={fontIndex === 0} aria-label={t("Smaller text", "تصغير الخط")}>A−</button>
+          <button onClick={() => setFontIndex((i) => Math.min(adhkarFontSizes.length - 1, i + 1))} disabled={fontIndex === adhkarFontSizes.length - 1} aria-label={t("Larger text", "تكبير الخط")}>A+</button>
+          <button onClick={reset}>↺ {t("Reset", "البدء من جديد")}</button>
+        </div>
+        <div className="adhkar-progress" aria-live="polite">
+          <span>{time === "morning" ? t("Morning adhkar", "أذكار الصباح") : t("Evening adhkar", "أذكار المساء")} — {t(`${finished} of ${items.length} done`, `أُنجز ${finished.toLocaleString("ar-SA")} من ${items.length.toLocaleString("ar-SA")}`)}</span>
+          <div className="adhkar-bar"><i style={{ width: `${(finished / items.length) * 100}%` }} /></div>
+        </div>
+        {!ar && <p className="adhkar-note">Adhkar are shown in their original Arabic. English translations will be added later.</p>}
+        <p className="adhkar-source">{t("Source: Hisn al-Muslim (Fortress of the Muslim).", "المصدر: حصن المسلم من أذكار الكتاب والسنة.")}</p>
+      </section>
+
+      <ol className="adhkar-list">
+        {items.map((item, index) => {
+          const count = countOf(item.id);
+          const complete = count >= item.count;
+          return (
+            <li key={key(item.id)} className={complete ? "adhkar-card done" : "adhkar-card"}>
+              <div className="adhkar-card-head">
+                <span className="adhkar-index">{ar ? (index + 1).toLocaleString("ar-SA") : index + 1}</span>
+                {item.title && <h4 lang="ar" dir="rtl">{item.title}</h4>}
+                <span className="adhkar-times" lang="ar" dir="rtl">{arabicTimes(item.count)}{item.note ? ` — ${item.note}` : ""}</span>
+              </div>
+              <p className="adhkar-text" lang="ar" dir="rtl" style={{ fontSize: adhkarFontSizes[fontIndex] }}>{item.text}</p>
+              {item.virtue && <p className="adhkar-virtue" lang="ar" dir="rtl"><b>في الحديث:</b> {item.virtue}</p>}
+              <div className="adhkar-card-foot">
+                <button className="adhkar-counter" onClick={() => tap(item.id, item.count)} disabled={complete} aria-label={t(`Count, ${item.count - count} left`, `عدّ، متبقٍ ${item.count - count}`)}>
+                  {complete ? `✓ ${t("Done", "تم")}` : <><strong>{ar ? (item.count - count).toLocaleString("ar-SA") : item.count - count}</strong><small>{t("left", "متبقٍ")}</small></>}
+                </button>
+                <div className="adhkar-actions">
+                  <button onClick={() => copyItem(item)}>{copied === item.id ? `✓ ${t("Copied", "تم النسخ")}` : `⧉ ${t("Copy", "نسخ")}`}</button>
+                  <button onClick={() => shareItem(item)}>↗ {t("Share", "مشاركة")}</button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {finished === items.length && <p className="adhkar-complete" aria-live="polite">{t("All done. May Allah accept from you.", "أتممت الأذكار، تقبّل الله منك.")}</p>}
     </div>
   );
 }
