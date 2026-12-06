@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
 import QRCode from "qrcode";
+import emojiSource from "emoji-datasource/emoji.json";
 import "./App.css";
 
 type Lang = "en" | "ar";
@@ -14,7 +15,60 @@ type Tool = {
   description: string;
   kind: string;
 };
+type EmojiSourceItem = {
+  name: string;
+  unified: string;
+  short_name: string;
+  short_names: string[];
+  category: string;
+  skin_variations?: Record<string, { unified: string }>;
+};
+type EmojiItem = {
+  value: string;
+  name: string;
+  aliases: string;
+  category: string;
+};
+
+const fromUnified = (unified: string) =>
+  String.fromCodePoint(...unified.split("-").map((point) => parseInt(point, 16)));
+const emojiItems: EmojiItem[] = (emojiSource as EmojiSourceItem[]).flatMap((item) => [
+  {
+    value: fromUnified(item.unified),
+    name: item.name,
+    aliases: [item.short_name, ...item.short_names].join(" "),
+    category: item.category,
+  },
+  ...Object.values(item.skin_variations || {}).map((variation) => ({
+    value: fromUnified(variation.unified),
+    name: `${item.name} skin tone`,
+    aliases: `${item.short_name} skin tone`,
+    category: item.category,
+  })),
+]);
+const emojiCategories = [...new Set(emojiItems.map((item) => item.category))];
+const currencySymbols = [
+  ["⃁", "Saudi riyal", "الريال السعودي الجديد", "SAR"],
+  ["﷼", "Riyal sign", "رمز الريال", "SAR riyal"],
+  ["$", "US dollar", "الدولار الأمريكي", "USD dollar"],
+  ["€", "Euro", "اليورو", "EUR"],
+  ["£", "Pound sterling", "الجنيه الإسترليني", "GBP"],
+  ["¥", "Yen / yuan", "الين واليوان", "JPY CNY"],
+  ["₹", "Indian rupee", "الروبية الهندية", "INR"],
+  ["₩", "South Korean won", "الوون الكوري", "KRW"],
+  ["₺", "Turkish lira", "الليرة التركية", "TRY"],
+  ["₽", "Russian ruble", "الروبل الروسي", "RUB"],
+  ["₣", "Franc", "الفرنك", "CHF"],
+  ["₫", "Vietnamese dong", "الدونغ الفيتنامي", "VND"],
+  ["₦", "Nigerian naira", "النايرا النيجيرية", "NGN"],
+  ["₱", "Philippine peso", "البيزو الفلبيني", "PHP"],
+  ["฿", "Thai baht", "البات التايلندي", "THB"],
+  ["₿", "Bitcoin", "بتكوين", "BTC"],
+] as const;
 const categories = [
+  ["arabic", "Arabic", "العربية", "ع"],
+  ["islamic", "Islamic", "إسلامية", "☾"],
+  ["saudi", "Saudi", "السعودية", "⌖"],
   ["images", "Images", "الصور", "🖼️"],
   ["pdf", "PDF", "ملفات PDF", "📄"],
   ["data", "Data", "البيانات", "▦"],
@@ -28,6 +82,30 @@ const categories = [
   ["security", "Security", "الأمان", "◈"],
   ["media", "Media", "الوسائط", "▶"],
 ] as const;
+const regionalTools: Tool[] = [
+  ["zakat", "islamic", "◌", "Zakat Calculator", "حاسبة الزكاة", "Estimate zakat for cash, gold, silver and trade assets.", "regional"],
+  ["prayer-times", "islamic", "◷", "Prayer Times", "مواقيت الصلاة", "Calculate approximate prayer times for Saudi cities offline.", "regional"],
+  ["ramadan", "islamic", "☾", "Ramadan Planner", "إمساكية رمضان", "Create a printable 30-day prayer timetable locally.", "regional"],
+  ["qibla", "islamic", "⌁", "Qibla Direction", "اتجاه القبلة", "Find the Kaaba bearing from a city or coordinates.", "regional"],
+  ["hijri-calendar", "islamic", "▦", "Hijri Calendar", "التقويم الهجري", "View the Umm al-Qura date supported by your browser.", "regional"],
+  ["white-days", "islamic", "◐", "White Days", "مواعيد الأيام البيض", "Find the upcoming 13th, 14th and 15th Hijri days.", "regional"],
+  ["khatmah", "islamic", "۝", "Khatmah Planner", "مخطط ختم القرآن", "Plan a Quran completion by days and prayers.", "regional"],
+  ["tasbih", "islamic", "○", "Tasbih Counter", "عداد التسبيح", "A private counter saved only in this browser.", "regional"],
+  ["qada", "islamic", "✓", "Qada Tracker", "متتبع قضاء الصلوات والصيام", "Track remaining prayers and fasting days locally.", "regional"],
+  ["zakat-fitr", "islamic", "◉", "Zakat al-Fitr", "حاسبة زكاة الفطر", "Calculate the food amount for your household.", "regional"],
+  ["kaffarah", "islamic", "◇", "Kaffarah & Fidya", "حاسبة الكفارة والفدية", "Estimate food quantities from your selected inputs.", "regional"],
+  ["hijri-converter", "saudi", "⇄", "Hijri & Gregorian", "تحويل التاريخ الهجري والميلادي", "Convert using your browser’s Umm al-Qura calendar.", "regional"],
+  ["zatca", "saudi", "▣", "ZATCA Invoice QR", "رمز QR للفاتورة الإلكترونية", "Create a local invoice QR payload and image.", "regional"],
+  ["iban", "saudi", "✓", "Saudi IBAN Validator", "التحقق من رقم الآيبان", "Validate an IBAN checksum without sending it anywhere.", "regional"],
+  ["eos", "saudi", "⚖", "End-of-Service Estimate", "حاسبة مكافأة نهاية الخدمة", "Estimate an award from salary, tenure and termination type.", "regional"],
+  ["notice", "saudi", "◷", "Notice Period", "حاسبة مدة الإشعار", "Calculate a notice end date and salary equivalent.", "regional"],
+  ["overtime", "saudi", "＋", "Overtime Pay", "حاسبة أجر العمل الإضافي", "Estimate overtime using an adjustable monthly-hours basis.", "regional"],
+  ["leave", "saudi", "▤", "Annual Leave Balance", "حاسبة رصيد الإجازة السنوية", "Estimate accrued leave and its daily-value equivalent.", "regional"],
+  ["gosi", "saudi", "٪", "GOSI Contributions", "حاسبة اشتراكات التأمينات", "Calculate shares using rates you can review and edit.", "regional"],
+  ["vat", "saudi", "15", "VAT Calculator", "حاسبة ضريبة القيمة المضافة", "Add or extract Saudi VAT from an amount.", "regional"],
+  ["national-address", "saudi", "⌂", "National Address Check", "التحقق من العنوان الوطني", "Check the basic Saudi short-address format locally.", "regional"],
+  ["riyal-symbol", "saudi", "﷼", "Saudi Riyal Symbol", "رمز الريال السعودي الجديد", "Copy the Saudi riyal Unicode symbol and code point.", "regional"],
+].map(([id, category, icon, name, ar, description, kind]) => ({ id, category, icon, name, ar, description, kind }));
 const tools: Tool[] = [
   {
     id: "image",
@@ -129,6 +207,42 @@ const tools: Tool[] = [
     kind: "markdown",
   },
   {
+    id: "emoji",
+    category: "text",
+    icon: "😀",
+    name: "Emoji & Currency Picker",
+    ar: "منتقي الإيموجي والعملات",
+    description: "Search, collect and copy official Unicode emoji and currency symbols locally.",
+    kind: "emoji",
+  },
+  {
+    id: "arabic-normalizer",
+    category: "arabic",
+    icon: "ع",
+    name: "Arabic Text Normalizer",
+    ar: "منظّم النص العربي",
+    description: "Remove diacritics and standardize Arabic letters locally.",
+    kind: "arabic-normalizer",
+  },
+  {
+    id: "arabic-numerals",
+    category: "arabic",
+    icon: "١٢٣",
+    name: "Arabic Numerals",
+    ar: "تحويل الأرقام العربية",
+    description: "Convert Western digits to Arabic-Indic numerals.",
+    kind: "arabic-numerals",
+  },
+  {
+    id: "keyboard-fixer",
+    category: "arabic",
+    icon: "⌨",
+    name: "Keyboard Layout Fixer",
+    ar: "مصحّح لغة لوحة المفاتيح",
+    description: "Recover Arabic text typed with an English keyboard layout.",
+    kind: "keyboard-fixer",
+  },
+  {
     id: "color",
     category: "design",
     icon: "◐",
@@ -227,7 +341,60 @@ const tools: Tool[] = [
     description: "Read local audio and video properties.",
     kind: "media",
   },
+  ...regionalTools,
 ];
+const arabicDescriptions: Record<string, string> = {
+  image: "غيّر حجم الصور وحوّل صيغها ونزّلها محليًا.",
+  "pdf-merge": "ادمج ملفات PDF مباشرة داخل المتصفح في ملف واحد.",
+  "pdf-info": "اعرض عدد الصفحات وبيانات المستند الوصفية.",
+  json: "نسّق JSON وتحقق من صحته واضغطه.",
+  csv: "نظّف صفوف CSV المكررة وصدّر النتيجة.",
+  base64: "رمّز النص أو فك ترميزه دون استخدام خادم.",
+  hash: "أنشئ بصمة SHA-256 باستخدام Web Crypto.",
+  regex: "اعثر على الروابط وعناوين البريد الإلكتروني داخل النص.",
+  uuid: "أنشئ معرّفات UUID v4 آمنة.",
+  text: "قصّ النص ورتّبه وأزل التكرار واحسبه.",
+  markdown: "اكتب Markdown مع معاينة محلية مباشرة.",
+  emoji: "ابحث واجمع وانسخ الإيموجي الرسمية ورموز العملات محليًا.",
+  "arabic-normalizer": "أزل التشكيل ووحّد الحروف العربية محليًا.",
+  "arabic-numerals": "حوّل الأرقام الغربية إلى أرقام عربية هندية.",
+  "keyboard-fixer": "استرجع النص العربي المكتوب بلوحة مفاتيح إنجليزية.",
+  color: "افحص تباين WCAG وأنشئ كود CSS.",
+  gradient: "أنشئ تدرجات CSS وانسخ كودها.",
+  file: "افحص حجم الملف ونوعه وتاريخه وتوقيعه.",
+  zip: "اجمع الملفات في أرشيف ZIP يُنشأ داخل المتصفح.",
+  calculator: "حاسبة نظيفة تعمل دون اتصال.",
+  unit: "حوّل وحدات الطول الشائعة.",
+  qr: "أنشئ صورة QR قابلة للتنزيل.",
+  invoice: "أنشئ فاتورة قابلة للطباعة محليًا.",
+  social: "نسّق المنشورات وتابع حدود الأحرف.",
+  password: "ولّد كلمات مرور آمنة على جهازك.",
+  audio: "اعرض خصائص ملفات الصوت والفيديو المحلية.",
+  zakat: "احسب تقدير زكاة النقود والذهب والفضة وعروض التجارة.",
+  "prayer-times": "احسب مواقيت الصلاة التقريبية لمدن سعودية دون اتصال.",
+  ramadan: "أنشئ إمساكية محلية قابلة للطباعة لمدة 30 يومًا.",
+  qibla: "اعرف اتجاه الكعبة من مدينة أو إحداثيات.",
+  "hijri-calendar": "اعرض تاريخ أم القرى المتاح في متصفحك.",
+  "white-days": "اعثر على مواعيد الأيام الهجرية 13 و14 و15 القادمة.",
+  khatmah: "خطّط لختم القرآن بحسب الأيام والصلوات.",
+  tasbih: "عداد تسبيح خاص يُحفظ في هذا المتصفح فقط.",
+  qada: "تابع الصلوات وأيام الصيام المتبقية محليًا.",
+  "zakat-fitr": "احسب كمية الطعام المطلوبة لزكاة الفطر لأهل بيتك.",
+  kaffarah: "قدّر كميات الطعام للكفارة والفدية وفق مدخلاتك.",
+  "hijri-converter": "حوّل التواريخ باستخدام تقويم أم القرى في متصفحك.",
+  zatca: "أنشئ حمولة ورمز QR محليًا للفاتورة الإلكترونية.",
+  iban: "تحقق من صيغة ورقم التحقق لآيبان سعودي دون إرساله.",
+  eos: "قدّر مكافأة نهاية الخدمة من الراتب والمدة ونوع الانتهاء.",
+  notice: "احسب تاريخ انتهاء مدة الإشعار وتعويضها التقديري.",
+  overtime: "قدّر أجر العمل الإضافي باستخدام أساس ساعات قابل للتعديل.",
+  leave: "قدّر رصيد الإجازة المستحق وقيمته اليومية.",
+  gosi: "احسب حصة التأمينات بنسب يمكنك مراجعتها وتعديلها.",
+  vat: "أضف ضريبة القيمة المضافة السعودية أو استخرجها من المبلغ.",
+  "national-address": "تحقق محليًا من صيغة العنوان الوطني السعودي الأساسية.",
+  "riyal-symbol": "انسخ رمز الريال السعودي ونقطة يونيكود الخاصة به.",
+};
+const toolDescription = (tool: Tool, lang: Lang) =>
+  lang === "ar" ? (arabicDescriptions[tool.id] || tool.description) : tool.description;
 const copy = async (value: string) => navigator.clipboard.writeText(value);
 const download = (value: unknown, file: string, type = "text/plain") => {
   const a = document.createElement("a");
@@ -244,6 +411,72 @@ const safeEval = (v: string) => {
   } catch {
     return "—";
   }
+};
+
+type RegionalField = {
+  key: string;
+  en: string;
+  ar: string;
+  type?: "number" | "text" | "date" | "select";
+  initial: string;
+  options?: Array<[string, string, string]>;
+};
+const localDateValue = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const today = () => localDateValue();
+const regionalFields: Record<string, RegionalField[]> = {
+  zakat: [
+    { key: "cash", en: "Cash", ar: "النقد", type: "number", initial: "0" },
+    { key: "gold", en: "Gold value", ar: "قيمة الذهب", type: "number", initial: "0" },
+    { key: "silver", en: "Silver value", ar: "قيمة الفضة", type: "number", initial: "0" },
+    { key: "trade", en: "Trade assets", ar: "عروض التجارة", type: "number", initial: "0" },
+    { key: "goldPrice", en: "Gold / gram", ar: "سعر جرام الذهب", type: "number", initial: "300" },
+  ],
+  "prayer-times": [{ key: "city", en: "City", ar: "المدينة", type: "select", initial: "24.7136,46.6753", options: [["24.7136,46.6753", "Riyadh", "الرياض"], ["21.3891,39.8579", "Makkah", "مكة المكرمة"], ["24.5247,39.5692", "Madinah", "المدينة المنورة"], ["21.4858,39.1925", "Jeddah", "جدة"]] }, { key: "date", en: "Date", ar: "التاريخ", type: "date", initial: today() }],
+  ramadan: [{ key: "city", en: "City", ar: "المدينة", type: "select", initial: "24.7136,46.6753", options: [["24.7136,46.6753", "Riyadh", "الرياض"], ["21.3891,39.8579", "Makkah", "مكة المكرمة"], ["24.5247,39.5692", "Madinah", "المدينة المنورة"], ["21.4858,39.1925", "Jeddah", "جدة"]] }, { key: "start", en: "First Ramadan day", ar: "أول يوم من رمضان", type: "date", initial: today() }],
+  qibla: [{ key: "city", en: "City", ar: "المدينة", type: "select", initial: "24.7136,46.6753", options: [["24.7136,46.6753", "Riyadh", "الرياض"], ["21.3891,39.8579", "Makkah", "مكة المكرمة"], ["24.5247,39.5692", "Madinah", "المدينة المنورة"], ["25.2048,55.2708", "Dubai", "دبي"]] }],
+  "hijri-calendar": [{ key: "date", en: "Gregorian date", ar: "التاريخ الميلادي", type: "date", initial: today() }],
+  "white-days": [],
+  khatmah: [{ key: "days", en: "Days available", ar: "عدد الأيام", type: "number", initial: "30" }],
+  tasbih: [{ key: "target", en: "Target", ar: "الهدف", type: "number", initial: "33" }],
+  qada: [{ key: "prayers", en: "Remaining prayers", ar: "الصلوات المتبقية", type: "number", initial: "0" }, { key: "fasting", en: "Remaining fasts", ar: "أيام الصيام المتبقية", type: "number", initial: "0" }],
+  "zakat-fitr": [{ key: "people", en: "People", ar: "عدد الأشخاص", type: "number", initial: "1" }, { key: "kg", en: "Food kg / person", ar: "كيلوغرام للشخص", type: "number", initial: "3" }],
+  kaffarah: [{ key: "cases", en: "Cases", ar: "عدد الحالات", type: "number", initial: "1" }, { key: "people", en: "People / case", ar: "المساكين لكل حالة", type: "number", initial: "10" }, { key: "kg", en: "Food kg / person", ar: "كيلوغرام للشخص", type: "number", initial: "1.5" }],
+  "hijri-converter": [{ key: "date", en: "Gregorian date", ar: "التاريخ الميلادي", type: "date", initial: today() }, { key: "hijri", en: "Hijri target (YYYY-MM-DD)", ar: "التاريخ الهجري (سنة-شهر-يوم)", type: "text", initial: "" }],
+  zatca: [{ key: "seller", en: "Seller name", ar: "اسم البائع", type: "text", initial: "Oddah Store" }, { key: "vatNo", en: "VAT number", ar: "الرقم الضريبي", type: "text", initial: "310000000000003" }, { key: "time", en: "Invoice time", ar: "وقت الفاتورة", type: "text", initial: new Date().toISOString().slice(0, 19) }, { key: "total", en: "Total incl. VAT", ar: "الإجمالي شامل الضريبة", type: "number", initial: "115" }, { key: "vat", en: "VAT amount", ar: "مبلغ الضريبة", type: "number", initial: "15" }],
+  iban: [{ key: "iban", en: "IBAN", ar: "رقم الآيبان", type: "text", initial: "SA0380000000608010167519" }],
+  eos: [{ key: "salary", en: "Last monthly wage", ar: "آخر راتب شهري", type: "number", initial: "10000" }, { key: "years", en: "Service years", ar: "سنوات الخدمة", type: "number", initial: "5" }, { key: "reason", en: "Termination type", ar: "نوع الانتهاء", type: "select", initial: "employer", options: [["employer", "Employer / contract end", "إنهاء من صاحب العمل أو العقد"], ["resignation", "Resignation", "استقالة"]] }],
+  notice: [{ key: "salary", en: "Monthly wage", ar: "الراتب الشهري", type: "number", initial: "10000" }, { key: "party", en: "Who gives notice", ar: "الطرف المُشعِر", type: "select", initial: "employee", options: [["employee", "Employee", "الموظف"], ["employer", "Employer", "صاحب العمل"]] }, { key: "date", en: "Notice date", ar: "تاريخ الإشعار", type: "date", initial: today() }],
+  overtime: [{ key: "salary", en: "Monthly wage", ar: "الراتب الشهري", type: "number", initial: "10000" }, { key: "hours", en: "Overtime hours", ar: "ساعات الإضافي", type: "number", initial: "10" }, { key: "basis", en: "Monthly hours basis", ar: "أساس الساعات الشهرية", type: "number", initial: "240" }],
+  leave: [{ key: "salary", en: "Monthly wage", ar: "الراتب الشهري", type: "number", initial: "10000" }, { key: "months", en: "Service months", ar: "أشهر الخدمة", type: "number", initial: "12" }, { key: "used", en: "Days used", ar: "الأيام المستخدمة", type: "number", initial: "0" }],
+  gosi: [{ key: "salary", en: "Contribution salary", ar: "أجر الاشتراك", type: "number", initial: "10000" }, { key: "employee", en: "Employee rate %", ar: "نسبة الموظف %", type: "number", initial: "9.75" }, { key: "employer", en: "Employer rate %", ar: "نسبة صاحب العمل %", type: "number", initial: "12.75" }],
+  vat: [{ key: "amount", en: "Amount", ar: "المبلغ", type: "number", initial: "100" }, { key: "mode", en: "Calculation", ar: "طريقة الحساب", type: "select", initial: "add", options: [["add", "Add 15% VAT", "إضافة ضريبة 15%"], ["extract", "Extract 15% VAT", "استخراج ضريبة 15%"]] }],
+  "national-address": [{ key: "short", en: "Short address", ar: "العنوان المختصر", type: "text", initial: "RRRD2929" }, { key: "building", en: "Building no.", ar: "رقم المبنى", type: "text", initial: "1234" }, { key: "additional", en: "Additional no.", ar: "الرقم الإضافي", type: "text", initial: "5678" }, { key: "postal", en: "Postal code", ar: "الرمز البريدي", type: "text", initial: "12345" }],
+  "riyal-symbol": [],
+};
+const asDate = (value: string) => new Date(`${value || today()}T12:00:00`);
+const degrees = (value: number) => (value * Math.PI) / 180;
+const datePlus = (date: Date, days: number) => new Date(date.getTime() + days * 86400000);
+const ummAlQura = (date: Date, lang: Lang) => new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-islamic-umalqura" : "en-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric" }).format(date);
+const ummAlQuraParts = (date: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)])) as Record<string, number>;
+const displayTime = (hours: number) => {
+  const minutes = ((Math.round(hours * 60) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+};
+const prayerSchedule = (date: Date, latitude: number, longitude: number) => {
+  const start = new Date(date.getFullYear(), 0, 0);
+  const day = Math.floor((date.getTime() - start.getTime()) / 86400000);
+  const gamma = (2 * Math.PI * (day - 1)) / 365;
+  const equation = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+  const declination = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma) - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+  const noon = (720 - 4 * longitude - equation + 180) / 60;
+  const hourAt = (altitude: number) => {
+    const cosine = (Math.sin(degrees(altitude)) - Math.sin(degrees(latitude)) * Math.sin(declination)) / (Math.cos(degrees(latitude)) * Math.cos(declination));
+    return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI / 15;
+  };
+  const sunrise = hourAt(-0.833), fajr = hourAt(-18);
+  const asrAltitude = -Math.atan(1 / (1 + Math.tan(Math.abs(degrees(latitude) - declination)))) * 180 / Math.PI;
+  return { fajr: displayTime(noon - fajr), sunrise: displayTime(noon - sunrise), dhuhr: displayTime(noon), asr: displayTime(noon + hourAt(asrAltitude)), maghrib: displayTime(noon + sunrise), isha: displayTime(noon + sunrise + 1.5) };
 };
 
 function App() {
@@ -265,7 +498,7 @@ function App() {
       tools.filter(
         (x) =>
           (category === "all" || x.category === category) &&
-          `${x.name} ${x.ar} ${x.description}`
+          `${x.name} ${x.ar} ${x.description} ${arabicDescriptions[x.id] || ""}`
             .toLowerCase()
             .includes(query.toLowerCase()),
       ),
@@ -274,6 +507,17 @@ function App() {
   const choose = (tool: Tool) => {
     setActive(tool);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const chooseCategory = (id: string) => {
+    // Category navigation always returns to the tool directory.  Without this,
+    // the open tool panel masks the filtered results behind it.
+    setActive(null);
+    setCategory(id);
+    window.requestAnimationFrame(() =>
+      document
+        .getElementById("tool-results")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
   };
   const toggle = (id: string) =>
     setFavorites((x) =>
@@ -343,7 +587,7 @@ function App() {
       <nav className="categories">
         <button
           className={category === "all" ? "selected" : ""}
-          onClick={() => setCategory("all")}
+          onClick={() => chooseCategory("all")}
         >
           {t("All tools", "كل الأدوات")}
         </button>
@@ -351,7 +595,7 @@ function App() {
           <button
             className={category === id ? "selected" : ""}
             key={id}
-            onClick={() => setCategory(id)}
+            onClick={() => chooseCategory(id)}
           >
             <span>{icon}</span>
             {t(en, ar)}
@@ -362,7 +606,7 @@ function App() {
         <ToolPanel tool={active} lang={lang} close={() => setActive(null)} />
       ) : (
         <>
-          <section className="section-top">
+          <section className="section-top" id="tool-results">
             <div>
               <p className="eyebrow">
                 {category === "all"
@@ -406,7 +650,7 @@ function App() {
                   )}
                 </p>
                 <h3>{t(tool.name, tool.ar)}</h3>
-                <p>{tool.description}</p>
+                <p>{toolDescription(tool, lang)}</p>
                 <span className="open">{t("Open tool", "فتح الأداة")} →</span>
               </article>
             ))}
@@ -431,10 +675,34 @@ function App() {
           </p>
         </div>
         <div className="support-links">
-          <a href="https://buymeacoffee.com/AbdulrahmanAlmyman" target="_blank" rel="noreferrer">☕ {t("Buy me a coffee", "اشترِ لي قهوة")}</a>
-          <a href="https://github.com/PYTHON01100100" target="_blank" rel="noreferrer">♥ {t("GitHub Sponsor", "راعِ المشروع على GitHub")}</a>
-          <a href="https://www.linkedin.com/in/abdulrahmanalmyman/" target="_blank" rel="noreferrer">in LinkedIn</a>
-          <a href="https://www.abdulrahmanalmyman.dev/" target="_blank" rel="noreferrer">↗ {t("Personal website", "الموقع الشخصي")}</a>
+          <a
+            href="https://buymeacoffee.com/AbdulrahmanAlmyman"
+            target="_blank"
+            rel="noreferrer"
+          >
+            ☕ {t("Buy me a coffee", "اشترِ لي قهوة")}
+          </a>
+          <a
+            href="https://github.com/PYTHON01100100"
+            target="_blank"
+            rel="noreferrer"
+          >
+            ♥ {t("GitHub Sponsor", "راعِ المشروع على GitHub")}
+          </a>
+          <a
+            href="https://www.linkedin.com/in/abdulrahmanalmyman/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            in LinkedIn
+          </a>
+          <a
+            href="https://www.abdulrahmanalmyman.dev/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            ↗ {t("Personal website", "الموقع الشخصي")}
+          </a>
         </div>
       </section>
       <footer>
@@ -623,6 +891,29 @@ function ToolPanel({
           .sort((a, b) => a.localeCompare(b))
           .join("\n"),
       );
+    if (tool.kind === "arabic-normalizer")
+      setOutput(
+        text
+          .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+          .replace(/ـ/g, "")
+          .replace(/[أإآ]/g, "ا")
+          .replace(/ى/g, "ي")
+          .replace(/ة/g, "ه"),
+      );
+    if (tool.kind === "arabic-numerals")
+      setOutput(text.replace(/[0-9]/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]));
+    if (tool.kind === "keyboard-fixer") {
+      const english = "qwertyuiop[]asdfghjkl;'zxcvbnm,./";
+      const arabic = "ضصثقفغعهخحجدشسيبلاتنمكطئءؤرلاىةوزظ";
+      setOutput(
+        [...text]
+          .map((character) => {
+            const index = english.indexOf(character.toLowerCase());
+            return index === -1 ? character : arabic[index] || character;
+          })
+          .join(""),
+      );
+    }
     if (tool.kind === "markdown")
       setOutput(
         text
@@ -639,17 +930,20 @@ function ToolPanel({
       );
     if (tool.kind === "invoice") window.print();
   };
-  const labels: Record<string, string> = {
-    json: "Format JSON",
-    csv: "Clean CSV",
-    base64: "Encode Base64",
-    hash: "Generate SHA-256",
-    uuid: "Create UUIDs",
-    regex: "Find URLs & emails",
-    text: "Clean text",
-    markdown: "Preview Markdown",
-    calculator: "Calculate",
-    social: "Count caption",
+  const labels: Record<string, [string, string]> = {
+    json: ["Format JSON", "تنسيق JSON"],
+    csv: ["Clean CSV", "تنظيف CSV"],
+    base64: ["Encode Base64", "ترميز Base64"],
+    hash: ["Generate SHA-256", "إنشاء SHA-256"],
+    uuid: ["Create UUIDs", "إنشاء UUID"],
+    regex: ["Find URLs & emails", "استخراج الروابط والبريد"],
+    text: ["Clean text", "تنظيف النص"],
+    markdown: ["Preview Markdown", "معاينة Markdown"],
+    calculator: ["Calculate", "احسب"],
+    social: ["Count caption", "عدّ المنشور"],
+    "arabic-normalizer": ["Normalize Arabic", "تنظيم النص العربي"],
+    "arabic-numerals": ["Convert numerals", "تحويل الأرقام"],
+    "keyboard-fixer": ["Fix keyboard text", "تصحيح النص المكتوب"],
   };
   const needsFile = ["image", "pdf", "file", "zip", "media"].includes(
     tool.kind,
@@ -664,10 +958,18 @@ function ToolPanel({
         <div>
           <p className="eyebrow">{t("LOCAL TOOL", "أداة محلية")}</p>
           <h2>{t(tool.name, tool.ar)}</h2>
-          <p>{tool.description}</p>
+          <p>{toolDescription(tool, lang)}</p>
         </div>
       </div>
-      {tool.kind === "color" || tool.kind === "gradient" ? (
+      {tool.kind === "emoji" ? (
+        <EmojiTool lang={lang} />
+      ) : tool.kind === "regional" ? (
+        tool.id === "hijri-converter" ? (
+          <HijriConverterTool lang={lang} />
+        ) : (
+          <RegionalTool key={tool.id} tool={tool} lang={lang} />
+        )
+      ) : tool.kind === "color" || tool.kind === "gradient" ? (
         <div className="design-tool">
           <div
             className="swatch"
@@ -757,7 +1059,7 @@ function ToolPanel({
       ) : tool.kind === "invoice" ? (
         <div className="invoice">
           <div>
-            <strong>{t('ODDAH', 'عدة')}</strong>
+            <strong>{t("ODDAH", "عدة")}</strong>
             <h3>{t("INVOICE", "فاتورة")}</h3>
             <p>
               {t(
@@ -815,7 +1117,10 @@ function ToolPanel({
           <textarea value={text} onChange={(e) => setText(e.target.value)} />
           <div className="editor-actions">
             <button className="primary" onClick={run}>
-              {t(labels[tool.kind] || "Run tool", labels[tool.kind] || "تشغيل")}
+              {t(
+                labels[tool.kind]?.[0] || "Run tool",
+                labels[tool.kind]?.[1] || "تشغيل",
+              )}
             </button>
             <button onClick={() => copy(output)}>
               {t("Copy output", "نسخ الناتج")}
@@ -851,7 +1156,398 @@ function ToolPanel({
           <pre className="output">{password}</pre>
         </section>
       )}
+      <ToolGuide tool={tool} lang={lang} />
     </section>
   );
+}
+
+function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const fileTool = ["image", "pdf", "file", "zip", "media"].includes(tool.kind);
+  const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji"].includes(tool.kind);
+  const instantTool = tool.id === "hijri-converter";
+  return (
+    <section className="tool-guide">
+      <article>
+        <p className="eyebrow">{t("WHAT IT DOES", "ما الذي تفعله الأداة؟")}</p>
+        <h3>{t("What it does", "ما الذي تفعله الأداة؟")}</h3>
+        <p>{toolDescription(tool, lang)}</p>
+      </article>
+      <article>
+        <p className="eyebrow">{t("HOW TO USE IT", "طريقة الاستخدام")}</p>
+        <h3>{t("How to use it", "طريقة الاستخدام")}</h3>
+        <ol>
+          <li>{fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
+          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
+          <li>{t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
+        </ol>
+      </article>
+      <article>
+        <p className="eyebrow">{t("QUESTIONS", "أسئلة")}</p>
+        <h3>{t("Questions", "أسئلة")}</h3>
+        <details open>
+          <summary>{t("Does my data leave the browser?", "هل تغادر بياناتي المتصفح؟")}</summary>
+          <p>{t("No. Oddah processes this tool's data locally in your browser whenever possible.", "لا. تعالج عدة بيانات هذه الأداة محليًا داخل متصفحك كلما أمكن.")}</p>
+        </details>
+        <details>
+          <summary>{t("Do I need an account?", "هل أحتاج إلى حساب؟")}</summary>
+          <p>{t("No account is needed to use this tool.", "لا تحتاج إلى حساب لاستخدام هذه الأداة.")}</p>
+        </details>
+      </article>
+    </section>
+  );
+}
+
+function EmojiTool({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [collection, setCollection] = useState<string[]>([]);
+  const [copied, setCopied] = useState("");
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const matches = (value: string) => value.toLocaleLowerCase().includes(normalizedQuery);
+  const shownCurrencies = currencySymbols.filter(([, english, arabic, keywords]) =>
+    !normalizedQuery || matches(`${english} ${arabic} ${keywords}`),
+  );
+  const shownEmoji = emojiItems.filter((item) =>
+    (category === "all" || (category !== "currency" && item.category === category)) &&
+    (!normalizedQuery || matches(`${item.name} ${item.aliases}`)),
+  );
+  const add = (value: string) => {
+    setCollection((items) => [...items, value]);
+    copy(value);
+    setCopied(value);
+  };
+  const copyCollection = () => {
+    const value = collection.join("");
+    if (!value) return;
+    copy(value);
+    setCopied(value);
+  };
+  const categoryLabel = (value: string) => {
+    const labels: Record<string, [string, string]> = {
+      all: ["All emoji", "كل الإيموجي"],
+      currency: ["Currencies", "العملات"],
+      "Smileys & Emotion": ["Smileys", "الوجوه والمشاعر"],
+      "People & Body": ["People", "الأشخاص والجسم"],
+      "Animals & Nature": ["Nature", "الطبيعة"],
+      "Food & Drink": ["Food", "الطعام والشراب"],
+      "Travel & Places": ["Travel", "السفر والأماكن"],
+      Activities: ["Activities", "الأنشطة"],
+      Objects: ["Objects", "الأشياء"],
+      Symbols: ["Symbols", "الرموز"],
+      Flags: ["Flags", "الأعلام"],
+      Components: ["Components", "المكوّنات"],
+    };
+    return t(...(labels[value] || [value, value]));
+  };
+  return (
+    <div className="emoji-tool">
+      <div className="emoji-toolbar">
+        <label className="emoji-search">
+          <span>⌕</span>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("Search emoji, names or currency…", "ابحث عن إيموجي أو اسم أو عملة…")}
+          />
+        </label>
+        <p>{emojiItems.length.toLocaleString()} {t("official Unicode emoji", "إيموجي Unicode رسمي")}</p>
+      </div>
+
+      <div className="emoji-tabs" aria-label={t("Emoji categories", "تصنيفات الإيموجي")}>
+        {["all", "currency", ...emojiCategories].map((item) => (
+          <button
+            key={item}
+            className={category === item ? "selected" : ""}
+            onClick={() => setCategory(item)}
+          >
+            {categoryLabel(item)}
+          </button>
+        ))}
+      </div>
+
+      {category !== "all" && category !== "currency" ? null : (
+        <section className="currency-section">
+          <div className="emoji-section-head">
+            <div>
+              <p className="eyebrow">{t("CURRENCY SYMBOLS", "رموز العملات")}</p>
+              <h3>{t("Riyal and global currencies", "الريال والعملات العالمية")}</h3>
+            </div>
+            <span>{shownCurrencies.length}</span>
+          </div>
+          <div className="currency-grid">
+            {shownCurrencies.map(([symbol, english, arabic, code]) => (
+              <button key={`${symbol}-${code}`} onClick={() => add(symbol)} title={`${english} — ${arabic}`}>
+                <strong>{symbol}</strong>
+                <span>{ar ? arabic : english}</span>
+                <small>{code}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {category !== "currency" && (
+        <section className="emoji-results">
+          <div className="emoji-section-head">
+            <div>
+              <p className="eyebrow">{t("UNICODE EMOJI", "إيموجي Unicode")}</p>
+              <h3>{category === "all" ? t("All official emoji", "كل الإيموجي الرسمي") : categoryLabel(category)}</h3>
+            </div>
+            <span>{shownEmoji.length.toLocaleString()}</span>
+          </div>
+          <div className="emoji-grid">
+            {shownEmoji.map((item) => (
+              <button key={`${item.value}-${item.name}`} onClick={() => add(item.value)} title={`${item.name} — :${item.aliases.split(" ")[0]}:`}>
+                {item.value}
+              </button>
+            ))}
+          </div>
+          {!shownEmoji.length && <p className="emoji-empty">{t("No emoji match this search.", "لا توجد إيموجي مطابقة للبحث.")}</p>}
+        </section>
+      )}
+
+      <section className="emoji-collection" aria-live="polite">
+        <div>
+          <p className="eyebrow">{t("YOUR COLLECTION", "مجموعتك")}</p>
+          <strong>{collection.join("") || t("Choose emoji or a currency symbol above", "اختر إيموجي أو رمز عملة من الأعلى")}</strong>
+          {copied && <span>{t("Copied", "تم النسخ")}</span>}
+        </div>
+        <div>
+          <button onClick={copyCollection} disabled={!collection.length}>{t("Copy all", "نسخ الكل")}</button>
+          <button onClick={() => setCollection([])} disabled={!collection.length}>{t("Clear", "مسح")}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function HijriConverterTool({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const [gregorian, setGregorian] = useState(today);
+  const [hijri, setHijri] = useState(() => ummAlQuraParts(asDate(today())));
+  const months = [
+    ["Muharram", "محرم"], ["Safar", "صفر"], ["Rabi al-Awwal", "ربيع الأول"], ["Rabi al-Thani", "ربيع الآخر"],
+    ["Jumada al-Awwal", "جمادى الأولى"], ["Jumada al-Thani", "جمادى الآخرة"], ["Rajab", "رجب"], ["Sha'ban", "شعبان"],
+    ["Ramadan", "رمضان"], ["Shawwal", "شوال"], ["Dhu al-Qidah", "ذو القعدة"], ["Dhu al-Hijjah", "ذو الحجة"],
+  ];
+  const gregorianDate = asDate(gregorian);
+  const hijriDate = (() => {
+    const start = new Date(hijri.year + 576, 0, 1);
+    for (let index = 0; index < 1500; index += 1) {
+      const candidate = datePlus(start, index), parts = ummAlQuraParts(candidate);
+      if (parts.year === hijri.year && parts.month === hijri.month && parts.day === hijri.day) return candidate;
+    }
+    return null;
+  })();
+  const gregorianLabel = gregorianDate.toLocaleDateString(ar ? "ar-SA-u-ca-gregory" : "en-GB", { dateStyle: "full" });
+  const hijriLabel = ummAlQura(gregorianDate, lang);
+  const hijriInputLabel = hijriDate?.toLocaleDateString(ar ? "ar-SA-u-ca-gregory" : "en-GB", { dateStyle: "full" });
+  const updateHijri = (key: "day" | "month" | "year", value: string) =>
+    setHijri((current) => ({ ...current, [key]: Math.max(key === "year" ? 1300 : 1, Number(value) || current[key]) }));
+  const useToday = () => {
+    setGregorian(today());
+    setHijri(ummAlQuraParts(asDate(today())));
+  };
+  return (
+    <section className="converter-tool">
+      <div className="converter-panels">
+        <article className="converter-card">
+          <p className="eyebrow">{t("GREGORIAN TO HIJRI", "من الميلادي إلى الهجري")}</p>
+          <h3>{t("Gregorian date", "التاريخ الميلادي")}</h3>
+          <div className="converter-input-row">
+            <input type="date" value={gregorian} onChange={(event) => setGregorian(event.target.value)} />
+            <button onClick={useToday}>{t("Today", "تاريخ اليوم")}</button>
+          </div>
+          <div className="converter-result">
+            <strong>{hijriLabel}</strong>
+            <span>{ummAlQuraParts(gregorianDate).year}/{String(ummAlQuraParts(gregorianDate).month).padStart(2, "0")}/{String(ummAlQuraParts(gregorianDate).day).padStart(2, "0")}</span>
+            <button onClick={() => copy(hijriLabel)}>{t("Copy", "نسخ")}</button>
+          </div>
+        </article>
+        <article className="converter-card">
+          <p className="eyebrow">{t("HIJRI TO GREGORIAN", "من الهجري إلى الميلادي")}</p>
+          <h3>{t("Hijri date", "التاريخ الهجري")}</h3>
+          <div className="hijri-fields">
+            <label>{t("Day", "اليوم")}<input type="number" min="1" max="30" value={hijri.day} onChange={(event) => updateHijri("day", event.target.value)} /></label>
+            <label>{t("Month", "الشهر")}<select value={hijri.month} onChange={(event) => updateHijri("month", event.target.value)}>{months.map(([en, arabic], index) => <option key={en} value={index + 1}>{index + 1} — {t(en, arabic)}</option>)}</select></label>
+            <label>{t("Year (AH)", "السنة هـ")}<input type="number" min="1300" max="1600" value={hijri.year} onChange={(event) => updateHijri("year", event.target.value)} /></label>
+          </div>
+          <div className="converter-result">
+            <strong>{hijriInputLabel || t("Date is outside this browser calendar range", "التاريخ خارج نطاق تقويم المتصفح")}</strong>
+            {hijriDate && <><span>{localDateValue(hijriDate)}</span><button onClick={() => copy(hijriInputLabel || "")}>{t("Copy", "نسخ")}</button></>}
+          </div>
+        </article>
+      </div>
+      <p className="converter-note">{t(`Selected Gregorian date: ${gregorianLabel}. Uses the Umm al-Qura calendar available in your browser.`, `التاريخ الميلادي المختار: ${gregorianLabel}. تعتمد النتائج على تقويم أم القرى المتاح في متصفحك.`)}</p>
+    </section>
+  );
+}
+
+function RegionalTool({ tool, lang }: { tool: Tool; lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const fields = regionalFields[tool.id] || [];
+  const initialValues = () =>
+    Object.fromEntries(fields.map((field) => [field.key, field.initial]));
+  const [form, setForm] = useState<Record<string, string>>(() => {
+    const saved = tool.id === "qada" ? localStorage.getItem("oddah-qada") : null;
+    try {
+      return saved ? { ...initialValues(), ...JSON.parse(saved) } : initialValues();
+    } catch {
+      return initialValues();
+    }
+  });
+  const [result, setResult] = useState("");
+  const [qrImage, setQrImage] = useState("");
+  const [tasbih, setTasbih] = useState(() =>
+    Number(localStorage.getItem("oddah-tasbih") || "0"),
+  );
+
+  useEffect(() => {
+    localStorage.setItem("oddah-tasbih", String(tasbih));
+  }, [tasbih]);
+  useEffect(() => {
+    if (tool.id === "qada") localStorage.setItem("oddah-qada", JSON.stringify(form));
+  }, [form, tool.id]);
+
+  const setValue = (key: string, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
+  const n = (key: string, fallback = 0) => Number(form[key]) || fallback;
+  const city = () => form.city.split(",").map(Number) as [number, number];
+  const cityName = () => {
+    const field = fields.find((item) => item.key === "city");
+    const option = field?.options?.find((item) => item[0] === form.city);
+    return option?.[ar ? 2 : 1] || form.city;
+  };
+  const setLocalResult = (value: string) => {
+    setQrImage("");
+    setResult(value);
+  };
+
+  const run = async () => {
+    if (tool.id === "zakat") {
+      const total = n("cash") + n("gold") + n("silver") + n("trade");
+      const nisab = n("goldPrice", 300) * 85;
+      setLocalResult(`${t("Total eligible assets", "إجمالي الأموال الخاضعة")}: ${total.toLocaleString()}\n${t("Gold nisab estimate", "تقدير نصاب الذهب")}: ${nisab.toLocaleString()}\n${t("Estimated zakat", "الزكاة التقديرية")}: ${total >= nisab ? (total * 0.025).toLocaleString() : "0"}`);
+    }
+    if (tool.id === "prayer-times") {
+      const [lat, lng] = city();
+      const times = prayerSchedule(asDate(form.date), lat, lng);
+      setLocalResult(`${cityName()} — ${asDate(form.date).toLocaleDateString()}\n${t("Fajr", "الفجر")}: ${times.fajr}\n${t("Sunrise", "الشروق")}: ${times.sunrise}\n${t("Dhuhr", "الظهر")}: ${times.dhuhr}\n${t("Asr", "العصر")}: ${times.asr}\n${t("Maghrib", "المغرب")}: ${times.maghrib}\n${t("Isha", "العشاء")}: ${times.isha}\n\n${t("Offline solar estimate — confirm with your local authority.", "تقدير شمسي محلي — يرجى التأكيد مع الجهة المحلية.")}`);
+    }
+    if (tool.id === "ramadan") {
+      const [lat, lng] = city();
+      const start = asDate(form.start);
+      const rows = Array.from({ length: 30 }, (_, index) => {
+        const day = datePlus(start, index), times = prayerSchedule(day, lat, lng);
+        return `${String(index + 1).padStart(2, "0")}  ${day.toLocaleDateString()}  ${times.fajr} — ${times.maghrib}`;
+      });
+      setLocalResult(`${t("30-day Ramadan planner", "إمساكية رمضان لـ 30 يومًا")} — ${cityName()}\n${t("Day", "اليوم")}  ${t("Date", "التاريخ")}  ${t("Fajr", "الفجر")} — ${t("Maghrib", "المغرب")}\n${rows.join("\n")}`);
+    }
+    if (tool.id === "qibla") {
+      const [lat, lng] = city(), kaabaLat = degrees(21.4225), kaabaLng = degrees(39.8262);
+      const bearing = (Math.atan2(Math.sin(kaabaLng - degrees(lng)) * Math.cos(kaabaLat), Math.cos(degrees(lat)) * Math.sin(kaabaLat) - Math.sin(degrees(lat)) * Math.cos(kaabaLat) * Math.cos(kaabaLng - degrees(lng))) * 180 / Math.PI + 360) % 360;
+      setLocalResult(`${cityName()} → ${t("Qibla bearing", "اتجاه القبلة")}: ${bearing.toFixed(1)}° ${t("from true north", "من الشمال الحقيقي")}`);
+    }
+    if (tool.id === "hijri-calendar") {
+      const date = asDate(form.date);
+      setLocalResult(`${t("Gregorian", "الميلادي")}: ${date.toLocaleDateString(ar ? "ar-SA" : "en-GB")}\n${t("Umm al-Qura", "أم القرى")}: ${ummAlQura(date, lang)}`);
+    }
+    if (tool.id === "white-days") {
+      const dates: Date[] = [];
+      for (let index = 0; index < 500 && dates.length < 3; index += 1) {
+        const date = datePlus(new Date(), index);
+        if (ummAlQuraParts(date).day === 13) dates.push(date);
+      }
+      setLocalResult(dates.map((date) => `${date.toLocaleDateString(ar ? "ar-SA" : "en-GB")} — ${ummAlQura(date, lang)}\n  ${t("13th", "اليوم 13")}: ${date.toLocaleDateString()}\n  ${t("14th", "اليوم 14")}: ${datePlus(date, 1).toLocaleDateString()}\n  ${t("15th", "اليوم 15")}: ${datePlus(date, 2).toLocaleDateString()}`).join("\n\n"));
+    }
+    if (tool.id === "khatmah") {
+      const days = Math.max(1, n("days", 30)), pages = 604 / days;
+      setLocalResult(`${t("Daily plan", "الخطة اليومية")}: ${pages.toFixed(1)} ${t("pages", "صفحة")}\n${t("After each of five prayers", "بعد كل صلاة من الصلوات الخمس")}: ${(pages / 5).toFixed(1)} ${t("pages", "صفحة")}\n${t("Juz per day", "الأجزاء يوميًا")}: ${(30 / days).toFixed(2)}`);
+    }
+    if (tool.id === "qada") {
+      setLocalResult(`${t("Remaining prayers", "الصلوات المتبقية")}: ${n("prayers")}\n${t("Remaining fasts", "أيام الصيام المتبقية")}: ${n("fasting")}\n\n${t("Saved only in this browser.", "محفوظ محليًا في هذا المتصفح فقط.")}`);
+    }
+    if (tool.id === "zakat-fitr") {
+      setLocalResult(`${t("Household", "عدد الأفراد")}: ${n("people")}\n${t("Food quantity", "كمية الطعام")}: ${(n("people") * n("kg", 3)).toFixed(2)} kg\n\n${t("Check the locally announced amount and method before giving.", "تحقق من المقدار والطريقة المعلنة محليًا قبل الإخراج.")}`);
+    }
+    if (tool.id === "kaffarah") {
+      const people = n("cases") * n("people", 10), food = people * n("kg", 1.5);
+      setLocalResult(`${t("People to feed", "عدد المساكين")}: ${people}\n${t("Food quantity", "كمية الطعام")}: ${food.toFixed(2)} kg\n\n${t("This is a planning estimate, not a religious ruling.", "هذا تقدير للتخطيط وليس فتوى.")}`);
+    }
+    if (tool.id === "hijri-converter") {
+      const gregorian = asDate(form.date);
+      let found = "";
+      const target = form.hijri.split(/[-/]/).map(Number);
+      if (target.length === 3 && target.every(Number.isFinite)) {
+        for (let index = -1200; index <= 1200; index += 1) {
+          const candidate = datePlus(new Date(), index), parts = ummAlQuraParts(candidate);
+          if (parts.year === target[0] && parts.month === target[1] && parts.day === target[2]) { found = candidate.toLocaleDateString(ar ? "ar-SA" : "en-GB"); break; }
+        }
+      }
+      setLocalResult(`${t("Gregorian → Hijri", "ميلادي ← هجري")}: ${gregorian.toLocaleDateString()} → ${ummAlQura(gregorian, lang)}${form.hijri ? `\n${t("Hijri → Gregorian", "هجري ← ميلادي")}: ${found || t("Not found in local search range", "لم يتم العثور عليه ضمن النطاق المحلي")}` : ""}`);
+    }
+    if (tool.id === "zatca") {
+      const encoder = new TextEncoder();
+      const entries = [[1, form.seller], [2, form.vatNo], [3, form.time], [4, form.total], [5, form.vat]] as Array<[number, string]>;
+      const bytes = entries.flatMap(([tag, value]) => [tag, encoder.encode(value).length, ...encoder.encode(value)]);
+      const payload = btoa(String.fromCharCode(...bytes));
+      setQrImage(await QRCode.toDataURL(payload, { margin: 2, width: 360, color: { dark: "#161522", light: "#ffffff" } }));
+      setResult(`${t("ZATCA TLV payload", "حمولة ZATCA بصيغة TLV")}:\n${payload}`);
+    }
+    if (tool.id === "iban") {
+      const iban = form.iban.replace(/\s/g, "").toUpperCase();
+      const rearranged = iban.slice(4) + iban.slice(0, 4);
+      let remainder = 0;
+      for (const character of rearranged) for (const digit of (/[A-Z]/.test(character) ? String(character.charCodeAt(0) - 55) : character)) remainder = (remainder * 10 + Number(digit)) % 97;
+      setLocalResult(`${t("Format", "الصيغة")}: ${/^SA\d{22}$/.test(iban) ? "SA + 22 digits ✓" : t("Invalid Saudi IBAN length", "طول الآيبان السعودي غير صالح")}\n${t("Checksum", "رقم التحقق")}: ${remainder === 1 ? t("Valid ✓", "صالح ✓") : t("Invalid", "غير صالح")}\n\n${t("No banking information is sent.", "لا يتم إرسال أي معلومات بنكية.")}`);
+    }
+    if (tool.id === "eos") {
+      const years = n("years"), base = n("salary") * (Math.min(years, 5) * 0.5 + Math.max(years - 5, 0));
+      const factor = form.reason === "resignation" ? years < 2 ? 0 : years <= 5 ? 1 / 3 : years < 10 ? 2 / 3 : 1 : 1;
+      setLocalResult(`${t("Base award", "المكافأة الأساسية")}: ${base.toLocaleString()}\n${t("Applied factor", "المعامل المطبق")}: ${(factor * 100).toFixed(1)}%\n${t("Estimated award", "المكافأة التقديرية")}: ${(base * factor).toLocaleString()}\n\n${t("Estimate only; review the current contract and Saudi Labor Law.", "تقدير فقط؛ راجع العقد الحالي ونظام العمل السعودي.")}`);
+    }
+    if (tool.id === "notice") {
+      const days = form.party === "employer" ? 60 : 30, date = datePlus(asDate(form.date), days);
+      setLocalResult(`${t("Required notice", "مدة الإشعار")}: ${days} ${t("days", "يومًا")}\n${t("Estimated end date", "تاريخ الانتهاء التقديري")}: ${date.toLocaleDateString(ar ? "ar-SA" : "en-GB")}\n${t("Salary equivalent", "تعويض مدة الإشعار")}: ${(n("salary") / 30 * days).toLocaleString()}`);
+    }
+    if (tool.id === "overtime") {
+      const hourly = n("salary") / Math.max(1, n("basis", 240));
+      setLocalResult(`${t("Hourly basis", "أجر الساعة الأساسي")}: ${hourly.toFixed(2)}\n${t("Overtime rate (1.5×)", "سعر الإضافي (1.5×)")}: ${(hourly * 1.5).toFixed(2)}\n${t("Estimated overtime", "أجر الإضافي التقديري")}: ${(hourly * 1.5 * n("hours")).toFixed(2)}`);
+    }
+    if (tool.id === "leave") {
+      const years = n("months") / 12, annual = years >= 5 ? 30 : 21, accrued = annual * (n("months") % 12 || 12) / 12;
+      const balance = Math.max(0, accrued - n("used"));
+      setLocalResult(`${t("Accrued leave", "الإجازة المستحقة")}: ${accrued.toFixed(1)} ${t("days", "يومًا")}\n${t("Remaining balance", "الرصيد المتبقي")}: ${balance.toFixed(1)} ${t("days", "يومًا")}\n${t("Estimated cash value", "القيمة النقدية التقديرية")}: ${(n("salary") / 30 * balance).toFixed(2)}`);
+    }
+    if (tool.id === "gosi") {
+      setLocalResult(`${t("Employee share", "حصة الموظف")}: ${(n("salary") * n("employee") / 100).toFixed(2)}\n${t("Employer share", "حصة صاحب العمل")}: ${(n("salary") * n("employer") / 100).toFixed(2)}\n\n${t("Rates are editable—confirm the rate that applies to your case.", "النسب قابلة للتعديل—تحقق من النسبة المطبقة على حالتك.")}`);
+    }
+    if (tool.id === "vat") {
+      const amount = n("amount"), vat = form.mode === "extract" ? amount * 15 / 115 : amount * 0.15, total = form.mode === "extract" ? amount : amount + vat;
+      setLocalResult(`${t("Net amount", "المبلغ قبل الضريبة")}: ${(total - vat).toFixed(2)}\n${t("VAT (15%)", "الضريبة (15%)")}: ${vat.toFixed(2)}\n${t("Total", "الإجمالي")}: ${total.toFixed(2)}`);
+    }
+    if (tool.id === "national-address") {
+      const checks = [[t("Short address", "العنوان المختصر"), /^[A-Z]{4}\d{4}$/.test(form.short.toUpperCase())], [t("Building", "رقم المبنى"), /^\d{4}$/.test(form.building)], [t("Additional", "الرقم الإضافي"), /^\d{4}$/.test(form.additional)], [t("Postal code", "الرمز البريدي"), /^\d{5}$/.test(form.postal)]];
+      setLocalResult(checks.map(([label, valid]) => `${label}: ${valid ? "✓" : "—"}`).join("\n"));
+    }
+    if (tool.id === "riyal-symbol") setLocalResult(`${t("Saudi riyal sign", "رمز الريال السعودي")}: \u20c1\nUnicode: U+20C1\nHTML: &#x20C1;\nCSS: "\\20C1"`);
+  };
+
+  if (tool.id === "tasbih") {
+    const target = n("target", 33);
+    return <section className="regional-tool"><div className="regional-grid">{fields.map((field) => <label key={field.key}>{t(field.en, field.ar)}<input type="number" value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} /></label>)}</div><div className="tasbih"><strong>{tasbih}</strong><span>{t("of", "من")} {target}</span><div><button className="primary" onClick={() => setTasbih((value) => value + 1)}>{t("Count", "سبّح")}</button><button onClick={() => setTasbih(0)}>{t("Reset", "إعادة")}</button></div><small>{t("Stored only in this browser.", "محفوظ في هذا المتصفح فقط.")}</small></div></section>;
+  }
+
+  return <section className="regional-tool">
+    {fields.length > 0 && <div className="regional-grid">{fields.map((field) => <label key={field.key}>{t(field.en, field.ar)}{field.type === "select" ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}>{field.options?.map(([value, en, arabic]) => <option key={value} value={value}>{t(en, arabic)}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} />}</label>)}</div>}
+    <div className="regional-actions"><button className="primary" onClick={() => void run()}>{tool.id === "qada" ? t("Save tracker", "حفظ المتتبع") : t("Calculate locally", "احسب محليًا")}</button>{tool.id === "riyal-symbol" && <button onClick={() => navigator.clipboard.writeText("\u20c1")}>{t("Copy symbol", "نسخ الرمز")}</button>}{qrImage && <a className="download-qr" href={qrImage} download="oddah-zatca-qr.png">{t("Download QR", "تنزيل رمز QR")}</a>}</div>
+    {result && <section className="result"><div><span>{t("Result", "النتيجة")}</span><button onClick={() => copy(result)}>{t("Copy", "نسخ")}</button></div><pre className="output">{result}</pre>{qrImage && <img className="regional-qr" src={qrImage} alt={t("Generated invoice QR", "رمز فاتورة مولّد")} />}</section>}
+  </section>;
 }
 export default App;
