@@ -350,6 +350,24 @@ const tools: Tool[] = [
     description: "Read local audio and video properties.",
     kind: "media",
   },
+  {
+    id: "saudi-gpa",
+    category: "saudi",
+    icon: "▤",
+    name: "Saudi GPA Calculator",
+    ar: "حاسبة المعدل الجامعي",
+    description: "Calculate semester and cumulative GPA on 4.0 or 5.0 university scales.",
+    kind: "gpa",
+  },
+  {
+    id: "weighted-score",
+    category: "saudi",
+    icon: "٪",
+    name: "Admission Weighted Score",
+    ar: "حاسبة النسبة الموزونة",
+    description: "Combine high-school GPA, Qudurat, Tahsili and STEP scores into a university admission weighted score.",
+    kind: "weighted",
+  },
   ...regionalTools,
 ];
 const arabicDescriptions: Record<string, string> = {
@@ -402,6 +420,8 @@ const arabicDescriptions: Record<string, string> = {
   vat: "أضف ضريبة القيمة المضافة السعودية أو استخرجها من المبلغ.",
   "national-address": "تحقق محليًا من صيغة العنوان الوطني السعودي الأساسية.",
   "riyal-symbol": "انسخ رمز الريال السعودي ونقطة يونيكود الخاصة به.",
+  "saudi-gpa": "احسب المعدل الفصلي والتراكمي على سُلّم جامعي من 4 أو 5 نقاط.",
+  "weighted-score": "اجمع نسبة الثانوية ودرجات القدرات والتحصيلي وستيب في النسبة الموزونة للقبول الجامعي.",
 };
 const toolDescription = (tool: Tool, lang: Lang) =>
   lang === "ar" ? (arabicDescriptions[tool.id] || tool.description) : tool.description;
@@ -1049,7 +1069,11 @@ function ToolPanel({
           <p>{toolDescription(tool, lang)}</p>
         </div>
       </div>
-      {tool.kind === "subnet" ? (
+      {tool.kind === "gpa" ? (
+        <GpaCalculator lang={lang} />
+      ) : tool.kind === "weighted" ? (
+        <WeightedScoreCalculator lang={lang} />
+      ) : tool.kind === "subnet" ? (
         <SubnetCalculator lang={lang} />
       ) : tool.kind === "emoji" ? (
         <EmojiTool lang={lang} />
@@ -1255,8 +1279,10 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
   const ar = lang === "ar";
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const fileTool = ["image", "pdf", "file", "zip", "media"].includes(tool.kind);
-  const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji", "subnet"].includes(tool.kind);
+  const calculator = tool.kind === "regional" || ["calculator", "unit", "color", "gradient", "emoji", "subnet", "gpa", "weighted"].includes(tool.kind);
   const instantTool = tool.id === "hijri-converter";
+  const weighted = tool.kind === "weighted";
+  const liveCalculator = tool.kind === "gpa" || weighted;
   return (
     <section className="tool-guide">
       <article>
@@ -1269,8 +1295,8 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
         <h3>{t("How to use it", "طريقة الاستخدام")}</h3>
         <ol>
           <li>{fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
-          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
-          <li>{t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
+          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : weighted ? t("Pick your university's weights, or type custom weights that add up to 100%.", "اختر أوزان جامعتك، أو أدخل أوزانًا مخصصة مجموعها 100%.") : liveCalculator ? t("The term and cumulative results update as you change courses.", "تتحدّث نتائج الفصل والتراكمي عند تعديل المقررات.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
+          <li>{weighted ? t("Review the weighted score and the formula shown below.", "راجع النسبة الموزونة والمعادلة الظاهرة بالأسفل.") : liveCalculator ? t("Review the GPA, points and classification shown below.", "راجع المعدل والنقاط والتقدير الظاهرين بالأسفل.") : t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
         </ol>
       </article>
       <article>
@@ -1286,6 +1312,239 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
         </details>
       </article>
     </section>
+  );
+}
+
+type GpaCourse = { id: number; name: string; hours: string; grade: string };
+const gradeLetters = ["A+", "A", "B+", "B", "C+", "C", "D+", "D", "F"];
+const gradePoints = (scale: "4" | "5") =>
+  scale === "5"
+    ? { "A+": 5, A: 4.75, "B+": 4.5, B: 4, "C+": 3.5, C: 3, "D+": 2.5, D: 2, F: 0 }
+    : { "A+": 4, A: 3.75, "B+": 3.5, B: 3, "C+": 2.5, C: 2, "D+": 1.5, D: 1, F: 0 };
+
+function GpaCalculator({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const [scale, setScale] = useState<"4" | "5">("5");
+  const [previousHours, setPreviousHours] = useState("0");
+  const [previousMode, setPreviousMode] = useState<"gpa" | "points">("gpa");
+  const [previousValue, setPreviousValue] = useState("0");
+  const [courses, setCourses] = useState<GpaCourse[]>([
+    { id: 1, name: "", hours: "3", grade: "A+" },
+    { id: 2, name: "", hours: "3", grade: "A" },
+    { id: 3, name: "", hours: "2", grade: "B+" },
+    { id: 4, name: "", hours: "3", grade: "B" },
+  ]);
+  const points = gradePoints(scale);
+  const activeCourses = courses.filter((course) => Number(course.hours) > 0);
+  const termHours = activeCourses.reduce((total, course) => total + Number(course.hours), 0);
+  const termPoints = activeCourses.reduce((total, course) => total + Number(course.hours) * points[course.grade as keyof typeof points], 0);
+  const termGpa = termHours ? termPoints / termHours : 0;
+  const oldHours = Math.max(0, Number(previousHours) || 0);
+  const oldValue = Math.max(0, Number(previousValue) || 0);
+  const oldPoints = previousMode === "gpa" ? oldHours * Math.min(oldValue, Number(scale)) : oldValue;
+  const cumulativeHours = oldHours + termHours;
+  const cumulativePoints = oldPoints + termPoints;
+  const cumulativeGpa = cumulativeHours ? cumulativePoints / cumulativeHours : 0;
+  const classification = (value: number) => {
+    const ratio = value / Number(scale);
+    if (ratio >= .95) return t("High distinction", "ممتاز مرتفع");
+    if (ratio >= .85) return t("Distinction", "ممتاز");
+    if (ratio >= .75) return t("Very good", "جيد جداً");
+    if (ratio >= .65) return t("Good", "جيد");
+    if (ratio >= .5) return t("Pass", "مقبول");
+    return t("Needs improvement", "بحاجة إلى تحسين");
+  };
+  const updateCourse = (id: number, field: keyof Omit<GpaCourse, "id">, value: string) =>
+    setCourses((items) => items.map((course) => course.id === id ? { ...course, [field]: value } : course));
+  return (
+    <div className="gpa-tool">
+      <section className="gpa-setup">
+        <div>
+          <p className="eyebrow">{t("UNIVERSITY SCALE", "سُلّم الجامعة")}</p>
+          <h3>{t("Choose your GPA scale", "اختر سُلّم المعدل")}</h3>
+        </div>
+        <div className="gpa-scale" role="group" aria-label={t("GPA scale", "سُلّم المعدل")}>
+          <button className={scale === "5" ? "selected" : ""} onClick={() => setScale("5")}>{t("5.0 scale", "سُلّم 5.0")}</button>
+          <button className={scale === "4" ? "selected" : ""} onClick={() => setScale("4")}>{t("4.0 scale", "سُلّم 4.0")}</button>
+        </div>
+        <p className="gpa-hint">{scale === "5" ? t("Suitable for universities that use a five-point scale, including KSU-style grading.", "مناسب للجامعات التي تستخدم سُلّمًا من خمس نقاط، مثل نظام جامعة الملك سعود.") : t("Suitable for universities that use a four-point GPA scale.", "مناسب للجامعات التي تستخدم سُلّمًا من أربع نقاط.")}</p>
+      </section>
+
+      <section className="gpa-previous">
+        <div className="gpa-section-title">
+          <div><p className="eyebrow">{t("PREVIOUS RECORD", "السجل السابق")}</p><h3>{t("Cumulative starting point", "نقطة البداية التراكمية")}</h3></div>
+          <span>{t("Optional", "اختياري")}</span>
+        </div>
+        <div className="gpa-previous-fields">
+          <label>{t("Previous completed hours", "الساعات السابقة")}
+            <input type="number" min="0" value={previousHours} onChange={(event) => setPreviousHours(event.target.value)} />
+          </label>
+          <div className="gpa-mode">
+            <button className={previousMode === "gpa" ? "selected" : ""} onClick={() => setPreviousMode("gpa")}>{t("Previous GPA", "المعدل السابق")}</button>
+            <button className={previousMode === "points" ? "selected" : ""} onClick={() => setPreviousMode("points")}>{t("Quality points", "النقاط السابقة")}</button>
+          </div>
+          <label>{previousMode === "gpa" ? t("Previous cumulative GPA", "المعدل التراكمي السابق") : t("Previous quality points", "النقاط التراكمية السابقة")}
+            <input type="number" min="0" step="0.01" max={previousMode === "gpa" ? scale : undefined} value={previousValue} onChange={(event) => setPreviousValue(event.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      <section className="gpa-courses">
+        <div className="gpa-section-title">
+          <div><p className="eyebrow">{t("THIS TERM", "الفصل الحالي")}</p><h3>{t("Courses and grades", "المقررات والتقديرات")}</h3></div>
+          <button className="gpa-add" onClick={() => setCourses((items) => [...items, { id: Date.now(), name: "", hours: "3", grade: "A+" }])}>+ {t("Add course", "إضافة مقرر")}</button>
+        </div>
+        <div className="gpa-course-head"><span>{t("Course", "المقرر")}</span><span>{t("Hours", "الساعات")}</span><span>{t("Grade", "التقدير")}</span><span aria-hidden="true" /></div>
+        <div className="gpa-course-list">
+          {courses.map((course, index) => (
+            <div className="gpa-course" key={course.id}>
+              <input aria-label={`${t("Course", "المقرر")} ${index + 1}`} value={course.name} placeholder={t(`Course ${index + 1}`, `المقرر ${index + 1}`)} onChange={(event) => updateCourse(course.id, "name", event.target.value)} />
+              <select aria-label={`${t("Hours", "الساعات")} ${index + 1}`} value={course.hours} onChange={(event) => updateCourse(course.id, "hours", event.target.value)}>{Array.from({ length: 8 }, (_, value) => <option key={value + 1} value={value + 1}>{value + 1}</option>)}</select>
+              <select aria-label={`${t("Grade", "التقدير")} ${index + 1}`} value={course.grade} onChange={(event) => updateCourse(course.id, "grade", event.target.value)}>{gradeLetters.map((grade) => <option key={grade} value={grade}>{grade} — {points[grade as keyof typeof points].toFixed(2)}</option>)}</select>
+              <button className="gpa-remove" aria-label={t(`Remove course ${index + 1}`, `حذف المقرر ${index + 1}`)} disabled={courses.length === 1} onClick={() => setCourses((items) => items.filter((item) => item.id !== course.id))}>×</button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="gpa-summary" aria-live="polite">
+        <GpaResult title={t("Semester GPA", "المعدل الفصلي")} points={termPoints} hours={termHours} gpa={termGpa} classification={classification(termGpa)} lang={lang} />
+        <GpaResult title={t("Cumulative GPA", "المعدل التراكمي")} points={cumulativePoints} hours={cumulativeHours} gpa={cumulativeGpa} classification={classification(cumulativeGpa)} lang={lang} />
+      </section>
+    </div>
+  );
+}
+
+function GpaResult({ title, points, hours, gpa, classification, lang }: { title: string; points: number; hours: number; gpa: number; classification: string; lang: Lang }) {
+  const t = (en: string, arabic: string) => lang === "ar" ? arabic : en;
+  const format = (value: number) => value.toLocaleString(lang === "ar" ? "ar-SA" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return <article>
+    <p className="eyebrow">{title}</p>
+    <strong>{format(gpa)}</strong>
+    <span>{t("GPA", "المعدل")}</span>
+    <dl><div><dt>{t("Points", "النقاط")}</dt><dd>{format(points)}</dd></div><div><dt>{t("Hours", "الساعات")}</dt><dd>{format(hours)}</dd></div><div><dt>{t("Classification", "التقدير")}</dt><dd>{classification}</dd></div></dl>
+  </article>;
+}
+
+type WeightKey = "highSchool" | "qudurat" | "tahsili" | "step";
+const weightKeys: WeightKey[] = ["highSchool", "qudurat", "tahsili", "step"];
+const weightLabels: Record<WeightKey, [string, string, string, string]> = {
+  highSchool: ["High school GPA", "نسبة الثانوية", "HS", "ثانوي"],
+  qudurat: ["Qudurat (GAT)", "القدرات", "GAT", "قدرات"],
+  tahsili: ["Tahsili (SAAT)", "التحصيلي", "SAAT", "تحصيلي"],
+  step: ["STEP (English)", "اختبار ستيب", "STEP", "ستيب"],
+};
+// Weight presets seen on public calculators (KFU admission page and mzksa.com).
+// Universities change these every cycle, so they are starting points, not rules.
+const weightPresets: { id: string; en: string; ar: string; weights: Record<WeightKey, number> }[] = [
+  { id: "30-30-40", en: "Scientific & health tracks", ar: "المسارات العلمية والصحية", weights: { highSchool: 30, qudurat: 30, tahsili: 40, step: 0 } },
+  { id: "50-20-30", en: "High school weighted", ar: "ترجيح الثانوية", weights: { highSchool: 50, qudurat: 20, tahsili: 30, step: 0 } },
+  { id: "60-40", en: "Humanities (no Tahsili)", ar: "المسارات الإنسانية (بدون تحصيلي)", weights: { highSchool: 60, qudurat: 40, tahsili: 0, step: 0 } },
+  { id: "50-50", en: "High school + Qudurat", ar: "الثانوية + القدرات", weights: { highSchool: 50, qudurat: 50, tahsili: 0, step: 0 } },
+  { id: "0-50-50", en: "Qudurat + Tahsili", ar: "القدرات + التحصيلي", weights: { highSchool: 0, qudurat: 50, tahsili: 50, step: 0 } },
+];
+
+function WeightedScoreCalculator({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const format = (value: number) => value.toLocaleString(ar ? "ar-SA" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const [weights, setWeights] = useState<Record<WeightKey, string>>({ highSchool: "30", qudurat: "30", tahsili: "40", step: "0" });
+  const [scores, setScores] = useState<Record<WeightKey, string>>({ highSchool: "", qudurat: "", tahsili: "", step: "" });
+  const num = (value: string) => {
+    const parsed = Number(value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace("٫", "."));
+    return Number.isFinite(parsed) ? parsed : NaN;
+  };
+  const [included, setIncluded] = useState<Record<WeightKey, boolean>>({ highSchool: true, qudurat: true, tahsili: true, step: false });
+  const weightOf = (key: WeightKey) => included[key] ? Math.min(100, Math.max(0, num(weights[key]) || 0)) : 0;
+  const active = weightKeys.filter((key) => weightOf(key) > 0);
+  const totalWeight = weightKeys.reduce((sum, key) => sum + weightOf(key), 0);
+  const activePreset = weightPresets.find((preset) => weightKeys.every((key) => preset.weights[key] === weightOf(key)))?.id || "custom";
+  const scoreError = (key: WeightKey) => {
+    if (scores[key].trim() === "") return "";
+    const value = num(scores[key]);
+    return Number.isNaN(value) || value < 0 || value > 100 ? t("Enter a value from 0 to 100", "أدخل قيمة من 0 إلى 100") : "";
+  };
+  const missing = active.filter((key) => scores[key].trim() === "");
+  const invalid = active.some((key) => scoreError(key));
+  const weightsOk = Math.abs(totalWeight - 100) < 1e-6;
+  const ready = weightsOk && !missing.length && !invalid && active.length > 0;
+  const contribution = (key: WeightKey) => (num(scores[key]) || 0) * weightOf(key) / 100;
+  const result = ready ? Math.round(active.reduce((sum, key) => sum + contribution(key), 0) * 100) / 100 : 0;
+  const formula = active.map((key) => `(${t(weightLabels[key][2], weightLabels[key][3])} × ${weightOf(key)}%)`).join(" + ");
+  const applyPreset = (preset: (typeof weightPresets)[number]) => {
+    setWeights(Object.fromEntries(weightKeys.map((key) => [key, String(preset.weights[key])])) as Record<WeightKey, string>);
+    setIncluded(Object.fromEntries(weightKeys.map((key) => [key, preset.weights[key] > 0])) as Record<WeightKey, boolean>);
+  };
+  return (
+    <div className="gpa-tool weighted-tool">
+      <section className="gpa-setup">
+        <div>
+          <p className="eyebrow">{t("ADMISSION FORMULA", "معادلة القبول")}</p>
+          <h3>{t("Choose the weights", "اختر الأوزان")}</h3>
+        </div>
+        <div className="gpa-scale weighted-presets" role="group" aria-label={t("Weight presets", "أوزان جاهزة")}>
+          {weightPresets.map((preset) => (
+            <button key={preset.id} className={activePreset === preset.id ? "selected" : ""} onClick={() => applyPreset(preset)}>
+              <strong>{weightKeys.filter((key) => preset.weights[key] > 0).map((key) => preset.weights[key]).join(" / ")}</strong>
+              <small>{t(preset.en, preset.ar)}</small>
+            </button>
+          ))}
+        </div>
+        <p className="gpa-hint">{t("Each university and major publishes its own weights and they can change every admission cycle. Check the official admission guide, then adjust the weights below if needed.", "لكل جامعة وتخصص أوزان معلنة قد تتغير في كل دورة قبول. راجع دليل القبول الرسمي ثم عدّل الأوزان بالأسفل عند الحاجة.")}</p>
+      </section>
+
+      <section className="gpa-previous">
+        <div className="gpa-section-title">
+          <div><p className="eyebrow">{t("YOUR SCORES", "درجاتك")}</p><h3>{t("Weights and scores", "الأوزان والدرجات")}</h3></div>
+          <span className={weightsOk ? "weighted-total ok" : "weighted-total bad"}>{t("Total weight", "مجموع الأوزان")}: {totalWeight}%</span>
+        </div>
+        <p className="gpa-hint weighted-include-hint">{t("Tick only the parts your university counts. Some universities use Qudurat and Tahsili only.", "حدّد فقط المكوّنات التي تحتسبها جامعتك. بعض الجامعات تعتمد القدرات والتحصيلي فقط.")}</p>
+        <div className="weighted-head"><span>{t("Counted?", "محتسب؟")}</span><span>{t("Weight %", "الوزن %")}</span><span>{t("Your score (0–100)", "درجتك (0–100)")}</span></div>
+        <div className="weighted-rows">
+          {weightKeys.map((key) => {
+            const off = weightOf(key) === 0;
+            const error = off ? "" : scoreError(key);
+            return (
+              <div className={off ? "weighted-row off" : "weighted-row"} key={key}>
+                <label className="weighted-include">
+                  <input type="checkbox" checked={included[key]} onChange={(event) => setIncluded((items) => ({ ...items, [key]: event.target.checked }))} />
+                  <span>{t(weightLabels[key][0], weightLabels[key][1])}</span>
+                </label>
+                <input type="number" min="0" max="100" step="1" inputMode="numeric" disabled={!included[key]} aria-label={`${t(weightLabels[key][0], weightLabels[key][1])} — ${t("weight", "الوزن")}`} value={included[key] ? weights[key] : ""} placeholder={included[key] ? "0" : "—"} onChange={(event) => setWeights((items) => ({ ...items, [key]: event.target.value }))} />
+                <input type="text" inputMode="decimal" placeholder={off ? t("Not counted", "غير محتسب") : "0–100"} disabled={off} aria-invalid={Boolean(error)} aria-label={`${t(weightLabels[key][0], weightLabels[key][1])} — ${t("score", "الدرجة")}`} value={off ? "" : scores[key]} onChange={(event) => setScores((items) => ({ ...items, [key]: event.target.value }))} />
+                {error && <small className="weighted-error">{error}</small>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="gpa-summary weighted-summary" aria-live="polite">
+        <article>
+          <p className="eyebrow">{t("WEIGHTED SCORE", "النسبة الموزونة")}</p>
+          <strong>{ready ? `${format(result)}%` : "—"}</strong>
+          <p className="weighted-status">
+            {!weightsOk
+              ? t(`Weights must add up to exactly 100% (now ${totalWeight}%).`, `يجب أن يكون مجموع الأوزان 100% بالضبط (الآن ${totalWeight}%).`)
+              : invalid
+                ? t("Fix the highlighted scores.", "صحّح الدرجات المحددة.")
+                : missing.length
+                  ? t(`Enter: ${missing.map((key) => weightLabels[key][0]).join(", ")}.`, `أدخل: ${missing.map((key) => weightLabels[key][1]).join("، ")}.`)
+                  : t("Calculated locally on your device.", "تم الحساب محليًا على جهازك.")}
+          </p>
+        </article>
+        <article>
+          <p className="eyebrow">{t("FORMULA", "المعادلة")}</p>
+          <p className="weighted-formula" dir="auto">{formula || "—"}</p>
+          <dl>
+            {active.map((key) => (
+              <div key={key}><dt>{t(weightLabels[key][0], weightLabels[key][1])}</dt><dd>{ready ? format(contribution(key)) : "—"}</dd></div>
+            ))}
+          </dl>
+        </article>
+      </section>
+    </div>
   );
 }
 
