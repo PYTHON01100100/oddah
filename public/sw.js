@@ -1,4 +1,4 @@
-const CACHE = "oddah-v5";
+const CACHE = "oddah-v6";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll([self.registration.scope])),

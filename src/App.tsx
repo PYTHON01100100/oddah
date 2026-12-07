@@ -4,6 +4,9 @@ import JSZip from "jszip";
 import QRCode from "qrcode";
 import emojiSource from "emoji-datasource/emoji.json";
 import { type AdhkarTime, adhkarFor } from "./adhkar";
+import { searchKey } from "./quran/normalize";
+import { ayahCounts, surahNames } from "./quran/surahs";
+import { imlaei, uthmani } from "./quran/text";
 import "./App.css";
 
 type Lang = "en" | "ar";
@@ -378,6 +381,15 @@ const tools: Tool[] = [
     description: "Read the morning and evening adhkar from Hisn al-Muslim with a tap counter for each one.",
     kind: "adhkar",
   },
+  {
+    id: "quran-reader",
+    category: "islamic",
+    icon: "۝",
+    name: "Quran Reader & Hifz",
+    ar: "قارئ القرآن والحفظ",
+    description: "Read the Quran in Uthmani or plain script, search and copy cited ayahs, keep a khatmah marker and practise hifz offline.",
+    kind: "quran",
+  },
   ...regionalTools,
 ];
 const arabicDescriptions: Record<string, string> = {
@@ -432,6 +444,7 @@ const arabicDescriptions: Record<string, string> = {
   "riyal-symbol": "انسخ رمز الريال السعودي ونقطة يونيكود الخاصة به.",
   "saudi-gpa": "احسب المعدل الفصلي والتراكمي على سُلّم جامعي من 4 أو 5 نقاط.",
   adhkar: "اقرأ أذكار الصباح والمساء من حصن المسلم مع عدّاد لكل ذكر.",
+  "quran-reader": "اقرأ القرآن بالرسم العثماني أو الإملائي، وابحث وانسخ الآيات موثّقة، واحفظ موضع ختمتك وتدرّب على الحفظ دون اتصال.",
   "weighted-score": "اجمع نسبة الثانوية ودرجات القدرات والتحصيلي وستيب في النسبة الموزونة للقبول الجامعي.",
 };
 const toolDescription = (tool: Tool, lang: Lang) =>
@@ -1098,6 +1111,8 @@ function ToolPanel({
         <GpaCalculator lang={lang} />
       ) : tool.kind === "weighted" ? (
         <WeightedScoreCalculator lang={lang} />
+      ) : tool.kind === "quran" ? (
+        <QuranReader lang={lang} />
       ) : tool.kind === "adhkar" ? (
         <AdhkarTool lang={lang} />
       ) : tool.kind === "subnet" ? (
@@ -1310,6 +1325,7 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
   const instantTool = tool.id === "hijri-converter";
   const weighted = tool.kind === "weighted";
   const reader = tool.kind === "adhkar";
+  const quranReader = tool.kind === "quran";
   const liveCalculator = tool.kind === "gpa" || weighted;
   return (
     <section className="tool-guide">
@@ -1322,9 +1338,9 @@ function ToolGuide({ tool, lang }: { tool: Tool; lang: Lang }) {
         <p className="eyebrow">{t("HOW TO USE IT", "طريقة الاستخدام")}</p>
         <h3>{t("How to use it", "طريقة الاستخدام")}</h3>
         <ol>
-          <li>{reader ? t("Choose Morning or Evening; the list switches to that time's adhkar.", "اختر الصباح أو المساء لتظهر أذكار ذلك الوقت.") : fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
-          <li>{instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : reader ? t("Tap a dhikr's counter each time you say it; it is marked done when the count is complete.", "اضغط على عدّاد الذكر في كل مرة تقوله، ويُعلَّم كمكتمل عند انتهاء العدد.") : weighted ? t("Pick your university's weights, or type custom weights that add up to 100%.", "اختر أوزان جامعتك، أو أدخل أوزانًا مخصصة مجموعها 100%.") : liveCalculator ? t("The term and cumulative results update as you change courses.", "تتحدّث نتائج الفصل والتراكمي عند تعديل المقررات.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
-          <li>{reader ? t("Use Copy to share a dhikr's text, and Reset to start again.", "استخدم زر النسخ لمشاركة نص الذكر، وزر البدء من جديد لإعادة العدّ.") : weighted ? t("Review the weighted score and the formula shown below.", "راجع النسبة الموزونة والمعادلة الظاهرة بالأسفل.") : liveCalculator ? t("Review the GPA, points and classification shown below.", "راجع المعدل والنقاط والتقدير الظاهرين بالأسفل.") : t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
+          <li>{quranReader ? t("Choose a surah from the index, or search the ayahs with or without tashkeel.", "اختر سورة من الفهرس، أو ابحث في الآيات بالتشكيل أو بدونه.") : reader ? t("Choose Morning or Evening; the list switches to that time's adhkar.", "اختر الصباح أو المساء لتظهر أذكار ذلك الوقت.") : fileTool ? t("Choose the file or files from your device.", "اختر الملف أو الملفات من جهازك.") : calculator ? t("Enter or adjust the values shown above.", "أدخل القيم الظاهرة أعلاه أو عدّلها.") : t("Enter the text or data you want to process.", "أدخل النص أو البيانات التي تريد معالجتها.")}</li>
+          <li>{quranReader ? t("Copy an ayah or a range with its citation, tap an ayah number to set your stop marker, or turn on hifz mode.", "انسخ آية أو عدة آيات مع التوثيق، واضغط رقم الآية لوضع علامة التوقف، أو فعّل وضع الحفظ.") : instantTool ? t("The result updates immediately in both directions.", "تتحدّث النتيجة فورًا في الاتجاهين.") : reader ? t("Tap a dhikr's counter each time you say it; it is marked done when the count is complete.", "اضغط على عدّاد الذكر في كل مرة تقوله، ويُعلَّم كمكتمل عند انتهاء العدد.") : weighted ? t("Pick your university's weights, or type custom weights that add up to 100%.", "اختر أوزان جامعتك، أو أدخل أوزانًا مخصصة مجموعها 100%.") : liveCalculator ? t("The term and cumulative results update as you change courses.", "تتحدّث نتائج الفصل والتراكمي عند تعديل المقررات.") : t("Select the action button to process it locally.", "اختر زر التنفيذ لمعالجة البيانات محليًا.")}</li>
+          <li>{quranReader ? t("Your stop marker and reader preferences stay in this browser.", "تبقى علامة التوقف وتفضيلات القارئ في هذا المتصفح.") : reader ? t("Use Copy to share a dhikr's text, and Reset to start again.", "استخدم زر النسخ لمشاركة نص الذكر، وزر البدء من جديد لإعادة العدّ.") : weighted ? t("Review the weighted score and the formula shown below.", "راجع النسبة الموزونة والمعادلة الظاهرة بالأسفل.") : liveCalculator ? t("Review the GPA, points and classification shown below.", "راجع المعدل والنقاط والتقدير الظاهرين بالأسفل.") : t("Copy or download the result when you are ready.", "انسخ النتيجة أو نزّلها عند الانتهاء.")}</li>
         </ol>
       </article>
       <article>
@@ -1576,14 +1592,336 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
   );
 }
 
+type QuranView = { type: "surah"; id: number } | { type: "adhkar"; time: AdhkarTime };
+type QuranBookmark = { surahId: number; ayah: number; at: number };
+type QuranPrefs = { script: "uthmani" | "imlaei"; font: number; masked: boolean; hints: boolean };
+const quranFontSizes = [24, 28, 32, 38];
+const availableSurahs = Object.keys(uthmani).map(Number).sort((a, b) => a - b);
+const ayahsBefore = ayahCounts.reduce<number[]>((list, _, index) => [...list, index === 0 ? 0 : list[index - 1] + ayahCounts[index - 1]], []);
+const totalAyahs = ayahCounts.reduce((sum, count) => sum + count, 0);
+const plainName = (id: number) => surahNames[id - 1].replace(/[ً-ٰٟ]/g, "");
+const arabicDigits = (value: number) => value.toLocaleString("ar-SA", { useGrouping: false });
+const quranText = (id: number, script: QuranPrefs["script"]) => (script === "uthmani" ? uthmani : imlaei)[id] || [];
+const quranIndex = availableSurahs.flatMap((id) => uthmani[id].map((_, index) => ({ id, ayah: index + 1, key: searchKey(`${uthmani[id][index]} ${imlaei[id]?.[index] || ""}`) })));
+const adhkarCategories: { id: string; ar: string; en: string; time?: AdhkarTime }[] = [
+  { id: "morning", ar: "أذكار الصباح", en: "Morning adhkar", time: "morning" },
+  { id: "evening", ar: "أذكار المساء", en: "Evening adhkar", time: "evening" },
+  { id: "sleep", ar: "أذكار النوم", en: "Before sleep" },
+  { id: "great", ar: "أذكار عظيمة", en: "Great adhkar" },
+  { id: "waking", ar: "أذكار الاستيقاظ", en: "On waking" },
+  { id: "wudu", ar: "أذكار الوضوء", en: "Wudu" },
+  { id: "salah", ar: "أذكار الصلاة", en: "In prayer" },
+  { id: "after-salah", ar: "أذكار بعد الصلاة", en: "After prayer" },
+  { id: "masjid", ar: "أذكار المسجد", en: "The mosque" },
+  { id: "khatm", ar: "دعاء ختم القرآن", en: "Completing the Quran" },
+];
+// Stop and recitation marks, shown with their Unicode characters.
+const waqfSigns: [string, string][] = [
+  ["ۘ", "وقف لازم: يلزم الوقف هنا."],
+  ["ۙ", "نهي عن الوقف: لا يُوقف هنا."],
+  ["ۖ", "الوصل أولى مع جواز الوقف."],
+  ["ۗ", "الوقف أولى مع جواز الوصل."],
+  ["ۚ", "وقف جائز: يجوز الوقف والوصل."],
+  ["ۛ ۛ", "تعانق الوقف: يُوقف على أحد الموضعين لا كليهما."],
+  ["ـ۟", "حرف زائد لا يُنطق به وصلًا ولا وقفًا."],
+  ["ـ۠", "حرف زائد يُنطق به وقفًا ويسقط عند الوصل."],
+  ["ـۡ", "سكون الحرف ووجوب النطق به."],
+  ["ـۢ", "الإقلاب: يُقلب النون الساكنة أو التنوين ميمًا."],
+  ["ـًـٌـٍ", "تنوين متراكب: إظهار التنوين."],
+  ["ـࣰـࣱـࣲ", "تنوين متتابع: الإدغام أو الإخفاء."],
+  ["ـۥ ـۦ", "حرف صغير متروك في الرسم يجب النطق به."],
+  ["ـۜ", "سين فوق الصاد: تُنطق سينًا (وإن كانت تحتها فالصاد أشهر)."],
+  ["ـٓ", "مدّ زائد لازم."],
+  ["۩", "موضع سجود التلاوة."],
+  ["۞", "بداية الأجزاء والأحزاب وأنصافها وأرباعها."],
+  ["۝", "نهاية الآية ورقمها."],
+];
+const timestamp = () => Date.now();
+const readJson = <T,>(key: string, fallback: T): T => {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? { ...fallback, ...JSON.parse(value) } : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const writeJson = (key: string, value: unknown) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* storage unavailable */ }
+};
+
+function QuranReader({ lang }: { lang: Lang }) {
+  const ar = lang === "ar";
+  const t = (en: string, arabic: string) => (ar ? arabic : en);
+  const num = (value: number) => (ar ? arabicDigits(value) : String(value));
+  const [bookmark, setBookmark] = useState<QuranBookmark | null>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("oddah-quran-bookmark") || "null");
+      return saved && uthmani[saved.surahId]?.[saved.ayah - 1] ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const [view, setView] = useState<QuranView>({ type: "surah", id: bookmark?.surahId || 1 });
+  const [prefs, setPrefs] = useState<QuranPrefs>(() => readJson("oddah-quran-prefs", { script: "uthmani", font: 1, masked: false, hints: false }));
+  const [indexQuery, setIndexQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [peek, setPeek] = useState<Record<string, boolean>>({});
+  const [maskFrom, setMaskFrom] = useState(1);
+  const [maskTo, setMaskTo] = useState(0);
+  const [rangeFrom, setRangeFrom] = useState(1);
+  const [rangeTo, setRangeTo] = useState(1);
+  const [panel, setPanel] = useState<"" | "surahs" | "adhkar" | "waqf" | "khatmah">("");
+  const [targetDays, setTargetDays] = useState(30);
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef(0);
+  useEffect(() => writeJson("oddah-quran-prefs", prefs), [prefs]);
+  useEffect(() => writeJson("oddah-quran-bookmark", bookmark), [bookmark]);
+
+  const surahId = view.type === "surah" ? view.id : 0;
+  const ayahs = surahId ? quranText(surahId, prefs.script) : [];
+  const lastMasked = maskTo > 0 ? Math.min(maskTo, ayahs.length) : ayahs.length;
+  const query = searchKey(search);
+  const results = query.length > 1 ? quranIndex.filter((item) => item.key.includes(query)) : [];
+  const filteredIndex = surahNames
+    .map((name, index) => ({ id: index + 1, name }))
+    .filter((item) => !indexQuery.trim() || String(item.id) === indexQuery.trim() || searchKey(item.name).includes(searchKey(indexQuery)));
+  const position = surahId ? availableSurahs.indexOf(surahId) : -1;
+  const prevSurah = position > 0 ? availableSurahs[position - 1] : 0;
+  const nextSurah = position >= 0 && position < availableSurahs.length - 1 ? availableSurahs[position + 1] : 0;
+  const read = bookmark ? ayahsBefore[bookmark.surahId - 1] + bookmark.ayah : 0;
+  const remaining = totalAyahs - read;
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 1800);
+  };
+  const cite = (id: number, from: number, to = from) => `[${plainName(id)}: ${from === to ? from : `${from}-${to}`}]`;
+  const copyText = async (text: string) => {
+    try {
+      await copy(text);
+      showToast(t("Copied", "تم النسخ"));
+    } catch {
+      showToast(t("Copy was blocked by the browser", "منع المتصفح النسخ"));
+    }
+  };
+  const copyAyah = (id: number, ayah: number) => copyText(`﴿${quranText(id, prefs.script)[ayah - 1]}﴾ ${cite(id, ayah)}`);
+  const copyRange = () => {
+    const from = Math.max(1, Math.min(rangeFrom, rangeTo));
+    const to = Math.min(ayahs.length, Math.max(rangeFrom, rangeTo));
+    const body = ayahs.slice(from - 1, to).map((text, index) => `${text} (${arabicDigits(from + index)})`).join(" ");
+    copyText(`﴿${body}﴾ ${cite(surahId, from, to)}`);
+  };
+  const openSurah = (id: number, ayah?: number) => {
+    if (!uthmani[id]) return;
+    setView({ type: "surah", id });
+    setPanel("");
+    setPeek({});
+    setMaskFrom(1);
+    setMaskTo(0);
+    setRangeFrom(1);
+    setRangeTo(Math.min(3, uthmani[id].length));
+    window.setTimeout(() => {
+      const target = ayah ? document.getElementById(`ayah-${id}-${ayah}`) : document.querySelector(".quran-reader");
+      target?.scrollIntoView({ behavior: "smooth", block: ayah ? "center" : "start" });
+    }, 0);
+  };
+  const setStop = (ayah: number) => {
+    setBookmark({ surahId, ayah, at: timestamp() });
+    showToast(t(`Stop marker set at ${plainName(surahId)} ${ayah}`, `وُضعت علامة التوقف عند ${plainName(surahId)} ${arabicDigits(ayah)}`));
+  };
+  const isMasked = (ayah: number) => prefs.masked && ayah >= maskFrom && ayah <= lastMasked && !peek[`${surahId}:${ayah}`];
+
+  return (
+    <div className="quran-tool">
+      <section className="quran-toolbar">
+        <label className="quran-search">
+          <span aria-hidden="true">⌕</span>
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Search verses (with or without tashkeel)…", "ابحث في الآيات (بالتشكيل أو بدونه)…")} aria-label={t("Search verses", "البحث في الآيات")} />
+          {search && <button onClick={() => setSearch("")} aria-label={t("Clear search", "مسح البحث")}>×</button>}
+        </label>
+        <div className="quran-switch" role="group" aria-label={t("Script", "نمط الرسم")}>
+          <button className={prefs.script === "uthmani" ? "selected" : ""} onClick={() => setPrefs((p) => ({ ...p, script: "uthmani" }))}>{t("Uthmani", "العثماني")}</button>
+          <button className={prefs.script === "imlaei" ? "selected" : ""} onClick={() => setPrefs((p) => ({ ...p, script: "imlaei" }))}>{t("Imla'ei", "الإملائي")}</button>
+        </div>
+        <button className={prefs.masked ? "quran-toggle active" : "quran-toggle"} onClick={() => { setPrefs((p) => ({ ...p, masked: !p.masked })); setPeek({}); }}>◌ {t("Hifz mode", "وضع الحفظ")}</button>
+        <div className="quran-font" role="group" aria-label={t("Text size", "حجم الخط")}>
+          <button onClick={() => setPrefs((p) => ({ ...p, font: Math.max(0, p.font - 1) }))} disabled={prefs.font === 0} aria-label={t("Smaller text", "تصغير الخط")}>A−</button>
+          <button onClick={() => setPrefs((p) => ({ ...p, font: Math.min(quranFontSizes.length - 1, p.font + 1) }))} disabled={prefs.font === quranFontSizes.length - 1} aria-label={t("Larger text", "تكبير الخط")}>A+</button>
+        </div>
+        {bookmark && (
+          <button className="quran-resume" onClick={() => openSurah(bookmark.surahId, bookmark.ayah)}>
+            ↩ {t("Continue reading", "متابعة القراءة")} <small lang="ar">{plainName(bookmark.surahId)} {arabicDigits(bookmark.ayah)}</small>
+          </button>
+        )}
+      </section>
+
+      {query.length > 1 && (
+        <section className="quran-search-results" aria-live="polite">
+          <p>{results.length ? t(`${results.length} matching ayahs`, `${arabicDigits(results.length)} آية مطابقة`) : t("No matches in the surahs included so far.", "لا توجد نتائج في السور المتاحة حاليًا.")}</p>
+          {results.slice(0, 50).map((item) => (
+            <div className="quran-result" key={`${item.id}:${item.ayah}`}>
+              <button onClick={() => { setSearch(""); openSurah(item.id, item.ayah); }} lang="ar" dir="rtl">
+                <b>{plainName(item.id)} {arabicDigits(item.ayah)}</b>
+                <span>{quranText(item.id, prefs.script)[item.ayah - 1]}</span>
+              </button>
+              <button className="quran-mini" onClick={() => copyAyah(item.id, item.ayah)}>⧉ {t("Copy", "نسخ")}</button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <div className="quran-mobile-tabs">
+        <button className={panel === "surahs" ? "selected" : ""} onClick={() => setPanel(panel === "surahs" ? "" : "surahs")}>☰ {t("Surahs", "السور")}</button>
+        <button className={panel === "adhkar" ? "selected" : ""} onClick={() => setPanel(panel === "adhkar" ? "" : "adhkar")}>✦ {t("Adhkar", "الأذكار")}</button>
+      </div>
+
+      <div className="quran-layout">
+        <aside className={panel === "surahs" ? "quran-index open" : "quran-index"} aria-label={t("Surahs", "السور")}>
+          <h4>{t("Surahs", "السور")}</h4>
+          <input value={indexQuery} onChange={(event) => setIndexQuery(event.target.value)} placeholder={t("Find a surah…", "ابحث عن سورة…")} aria-label={t("Find a surah", "ابحث عن سورة")} />
+          <div className="quran-index-list">
+            {filteredIndex.map((item) => {
+              const ready = Boolean(uthmani[item.id]);
+              return (
+                <button key={item.id} className={item.id === surahId ? "active" : ""} disabled={!ready} onClick={() => openSurah(item.id)} title={ready ? undefined : t("Coming soon", "قريبًا")}>
+                  <span>{num(item.id)}</span>
+                  <b lang="ar">{item.name}</b>
+                  {!ready && <small>{t("soon", "قريبًا")}</small>}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        <section className="quran-reader">
+          {view.type === "adhkar" ? (
+            <AdhkarTool key={view.time} lang={lang} initialTime={view.time} />
+          ) : (
+            <>
+              <header className="quran-head">
+                <span className="quran-head-num">{num(surahId)}</span>
+                <h3 lang="ar">سورة {surahNames[surahId - 1]}</h3>
+                <span className="quran-head-count">{t(`${ayahs.length} ayahs`, `${arabicDigits(ayahs.length)} آيات`)}</span>
+              </header>
+              {surahId !== 1 && surahId !== 9 && <p className="quran-basmala" lang="ar" dir="rtl" style={{ fontSize: quranFontSizes[prefs.font] }}>بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</p>}
+
+              {prefs.masked && (
+                <div className="quran-hifz-bar">
+                  <span>{t("Hide ayahs", "إخفاء الآيات")}</span>
+                  <label>{t("from", "من")} <input type="number" min={1} max={ayahs.length} value={maskFrom} onChange={(event) => setMaskFrom(Math.max(1, Number(event.target.value) || 1))} /></label>
+                  <label>{t("to", "إلى")} <input type="number" min={1} max={ayahs.length} value={lastMasked} onChange={(event) => setMaskTo(Math.max(1, Number(event.target.value) || 1))} /></label>
+                  <button className={prefs.hints ? "quran-mini active" : "quran-mini"} onClick={() => setPrefs((p) => ({ ...p, hints: !p.hints }))}>{t("First-word hint", "تلميح أول كلمة")}</button>
+                  <small>{t("Tap a hidden ayah to check it; tap again to hide.", "اضغط على الآية المخفية للتحقق منها، واضغط مرة أخرى لإخفائها.")}</small>
+                </div>
+              )}
+
+              <ol className="quran-verses" lang="ar" dir="rtl">
+                {ayahs.map((text, index) => {
+                  const ayah = index + 1;
+                  const key = `${surahId}:${ayah}`;
+                  const hidden = isMasked(ayah);
+                  const stopped = bookmark?.surahId === surahId && bookmark.ayah === ayah;
+                  const canPeek = prefs.masked && ayah >= maskFrom && ayah <= lastMasked;
+                  return (
+                    <li id={`ayah-${surahId}-${ayah}`} key={key} className={stopped ? "quran-ayah stopped" : "quran-ayah"}>
+                      <button className="quran-medallion" onClick={() => setStop(ayah)} title={t("Set stop marker here", "ضع علامة التوقف هنا")} aria-label={t(`Ayah ${ayah}, set stop marker`, `الآية ${ayah}، ضع علامة التوقف`)}>{arabicDigits(ayah)}</button>
+                      <div
+                        className={hidden ? "quran-text masked" : "quran-text"}
+                        style={{ fontSize: quranFontSizes[prefs.font] }}
+                        role={canPeek ? "button" : undefined}
+                        tabIndex={canPeek ? 0 : undefined}
+                        onClick={() => canPeek && setPeek((state) => ({ ...state, [key]: !state[key] }))}
+                        onKeyDown={(event) => canPeek && (event.key === "Enter" || event.key === " ") && setPeek((state) => ({ ...state, [key]: !state[key] }))}
+                      >
+                        {hidden && prefs.hints ? <><span>{text.split(" ")[0]}</span> <span className="quran-blur">{text.split(" ").slice(1).join(" ")}</span></> : hidden ? <span className="quran-blur">{text}</span> : text}
+                        {stopped && <span className="quran-ribbon">{t("Stopped here", "توقفت هنا")}</span>}
+                      </div>
+                      <div className="quran-ayah-actions">
+                        <button className="quran-mini" onClick={() => copyAyah(surahId, ayah)}>⧉ {t("Copy", "نسخ")}</button>
+                        <button className="quran-mini" onClick={() => setStop(ayah)}>⚑ {stopped ? t("Marked", "العلامة هنا") : t("Stop here", "توقفت هنا")}</button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              <div className="quran-range">
+                <span>{t("Copy a range", "نسخ عدة آيات")}</span>
+                <label>{t("from", "من")} <input type="number" min={1} max={ayahs.length} value={rangeFrom} onChange={(event) => setRangeFrom(Number(event.target.value) || 1)} /></label>
+                <label>{t("to", "إلى")} <input type="number" min={1} max={ayahs.length} value={rangeTo} onChange={(event) => setRangeTo(Number(event.target.value) || 1)} /></label>
+                <button className="quran-mini" onClick={copyRange}>⧉ {t("Copy ayahs", "نسخ الآيات")}</button>
+              </div>
+            </>
+          )}
+
+          {panel === "waqf" && (
+            <div className="quran-sheet">
+              <h4>{t("Stop and recitation marks", "علامات الوقف والضبط")}</h4>
+              <dl className="quran-waqf">
+                {waqfSigns.map(([sign, meaning]) => <div key={meaning}><dt lang="ar">{sign}</dt><dd lang="ar" dir="rtl">{meaning}</dd></div>)}
+              </dl>
+            </div>
+          )}
+          {panel === "khatmah" && (
+            <div className="quran-sheet">
+              <h4>{t("Khatmah progress", "تقدّم الختمة")}</h4>
+              {bookmark ? (
+                <>
+                  <p>{t(`Stopped at ${plainName(bookmark.surahId)}, ayah ${bookmark.ayah}.`, `توقفت عند سورة ${plainName(bookmark.surahId)}، الآية ${arabicDigits(bookmark.ayah)}.`)}</p>
+                  <div className="quran-progress"><i style={{ width: `${(read / totalAyahs) * 100}%` }} /></div>
+                  <p>{t(`${((read / totalAyahs) * 100).toFixed(1)}% read · ${remaining.toLocaleString()} ayahs left`, `قرأت ${arabicDigits(Number(((read / totalAyahs) * 100).toFixed(1)))}٪ · بقي ${arabicDigits(remaining)} آية`)}</p>
+                  <label className="quran-target">{t("Finish in", "أختم خلال")} <input type="number" min={1} max={365} value={targetDays} onChange={(event) => setTargetDays(Math.max(1, Number(event.target.value) || 1))} /> {t("days", "يومًا")}</label>
+                  <p><b>{t(`Read about ${Math.ceil(remaining / targetDays)} ayahs a day.`, `اقرأ نحو ${arabicDigits(Math.ceil(remaining / targetDays))} آية يوميًا.`)}</b></p>
+                  <button className="quran-mini" onClick={() => setBookmark(null)}>{t("Clear stop marker", "حذف علامة التوقف")}</button>
+                </>
+              ) : (
+                <p>{t("Tap an ayah's number to set your stop marker.", "اضغط على رقم أي آية لوضع علامة التوقف.")}</p>
+              )}
+            </div>
+          )}
+
+          <nav className="quran-bottom">
+            <button onClick={() => openSurah(prevSurah)} disabled={!prevSurah} aria-label={t("Previous surah", "السورة السابقة")}>→ {prevSurah ? plainName(prevSurah) : ""}</button>
+            <button className={panel === "waqf" ? "selected" : ""} onClick={() => setPanel(panel === "waqf" ? "" : "waqf")}>{t("Stop marks", "علامات الوقف")}</button>
+            <button className={panel === "khatmah" ? "selected" : ""} onClick={() => setPanel(panel === "khatmah" ? "" : "khatmah")}>{t("Khatmah", "الختمة")}</button>
+            <button onClick={() => openSurah(nextSurah)} disabled={!nextSurah} aria-label={t("Next surah", "السورة التالية")}>{nextSurah ? plainName(nextSurah) : ""} ←</button>
+          </nav>
+        </section>
+
+        <aside className={panel === "adhkar" ? "quran-adhkar open" : "quran-adhkar"} aria-label={t("Adhkar and duas", "أدعية وأذكار")}>
+          <h4>{t("Adhkar & duas", "أدعية وأذكار")}</h4>
+          {adhkarCategories.map((item, index) => (
+            <button key={item.id} disabled={!item.time} className={view.type === "adhkar" && view.time === item.time ? "active" : ""} onClick={() => { if (item.time) { setView({ type: "adhkar", time: item.time }); setPanel(""); } }}>
+              <span>{num(index + 1)}</span>
+              <b>{t(item.en, item.ar)}</b>
+              {!item.time && <small>{t("soon", "قريبًا")}</small>}
+            </button>
+          ))}
+        </aside>
+      </div>
+
+      <p className="quran-source">{t(
+        `Text so far: ${availableSurahs.length} of 114 surahs (Uthmani Hafs, from harmash.com). The rest will be added from a verified open dataset.`,
+        `النص المتاح حاليًا: ${arabicDigits(availableSurahs.length)} من ١١٤ سورة (الرسم العثماني برواية حفص، من موقع هرمش). ستُضاف بقية السور من مصدر مفتوح موثّق.`,
+      )}</p>
+      {toast && <div className="quran-toast" role="status">{toast}</div>}
+    </div>
+  );
+}
+
 const arabicTimes = (count: number) =>
   count === 1 ? "مرة واحدة" : count === 2 ? "مرتان" : count <= 10 ? `${count.toLocaleString("ar-SA")} مرات` : `${count.toLocaleString("ar-SA")} مرة`;
 const adhkarFontSizes = [22, 26, 30, 34];
 
-function AdhkarTool({ lang }: { lang: Lang }) {
+function AdhkarTool({ lang, initialTime }: { lang: Lang; initialTime?: AdhkarTime }) {
   const ar = lang === "ar";
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const [time, setTime] = useState<AdhkarTime>(() => {
+    if (initialTime) return initialTime;
     const hour = new Date().getHours();
     return hour >= 4 && hour < 15 ? "morning" : "evening";
   });
