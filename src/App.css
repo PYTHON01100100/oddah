@@ -1197,6 +1197,15 @@ footer {
 .quran-bottom button:first-child { justify-self: start; }
 .quran-bottom button:last-child { justify-self: end; }
 .quran-source { margin: 0; color: var(--muted); font-size: 12px; }
+.quran-loading { margin: 40px 0; text-align: center; color: var(--muted); }
+.dua-list { display: grid; gap: 12px; }
+.dua-card { gap: 14px; }
+.dua-title { margin: 0; color: var(--gold, #c9a45c); font-size: 17px; text-align: right; }
+.dua-part { display: grid; gap: 8px; }
+.dua-part + .dua-part { border-top: 1px dashed var(--line); padding-top: 12px; }
+.dua-part .adhkar-times { margin: 0; text-align: right; }
+.dua-part.done { opacity: .55; }
+.dua-note { color: var(--muted); font-size: 13px; text-align: right; }
 .quran-toast { position: fixed; inset-inline: 0; bottom: 24px; width: max-content; max-width: calc(100% - 32px); margin: 0 auto; border-radius: 99px; padding: 10px 18px; background: var(--quran-gold); color: #1a1408; font-weight: 700; font-size: 14px; box-shadow: 0 8px 30px rgb(0 0 0 / .35); z-index: 50; }
 .adhkar-tool { display: grid; gap: 16px; --gold: #c9a45c; }
 .adhkar-top,
