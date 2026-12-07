@@ -6,7 +6,7 @@ import emojiSource from "emoji-datasource/emoji.json";
 import { type AdhkarTime, adhkarFor } from "./adhkar";
 import { searchKey } from "./quran/normalize";
 import { ayahCounts, surahNames } from "./quran/surahs";
-import { imlaei, uthmani } from "./quran/text";
+import { imlaeiAyahs } from "./quran/imlaei";
 import "./App.css";
 
 type Lang = "en" | "ar";
@@ -1592,29 +1592,42 @@ function WeightedScoreCalculator({ lang }: { lang: Lang }) {
   );
 }
 
-type QuranView = { type: "surah"; id: number } | { type: "adhkar"; time: AdhkarTime };
+type QuranView = { type: "surah"; id: number } | { type: "adhkar"; time: AdhkarTime } | { type: "dua"; id: number };
 type QuranBookmark = { surahId: number; ayah: number; at: number };
 type QuranPrefs = { script: "uthmani" | "imlaei"; font: number; masked: boolean; hints: boolean };
 const quranFontSizes = [24, 28, 32, 38];
-const availableSurahs = Object.keys(uthmani).map(Number).sort((a, b) => a - b);
 const ayahsBefore = ayahCounts.reduce<number[]>((list, _, index) => [...list, index === 0 ? 0 : list[index - 1] + ayahCounts[index - 1]], []);
 const totalAyahs = ayahCounts.reduce((sum, count) => sum + count, 0);
 const plainName = (id: number) => surahNames[id - 1].replace(/[ً-ٰٟ]/g, "");
 const arabicDigits = (value: number) => value.toLocaleString("ar-SA", { useGrouping: false });
-const quranText = (id: number, script: QuranPrefs["script"]) => (script === "uthmani" ? uthmani : imlaei)[id] || [];
-const quranIndex = availableSurahs.flatMap((id) => uthmani[id].map((_, index) => ({ id, ayah: index + 1, key: searchKey(`${uthmani[id][index]} ${imlaei[id]?.[index] || ""}`) })));
-const adhkarCategories: { id: string; ar: string; en: string; time?: AdhkarTime }[] = [
-  { id: "morning", ar: "أذكار الصباح", en: "Morning adhkar", time: "morning" },
-  { id: "evening", ar: "أذكار المساء", en: "Evening adhkar", time: "evening" },
-  { id: "sleep", ar: "أذكار النوم", en: "Before sleep" },
-  { id: "great", ar: "أذكار عظيمة", en: "Great adhkar" },
-  { id: "waking", ar: "أذكار الاستيقاظ", en: "On waking" },
-  { id: "wudu", ar: "أذكار الوضوء", en: "Wudu" },
-  { id: "salah", ar: "أذكار الصلاة", en: "In prayer" },
-  { id: "after-salah", ar: "أذكار بعد الصلاة", en: "After prayer" },
-  { id: "masjid", ar: "أذكار المسجد", en: "The mosque" },
-  { id: "khatm", ar: "دعاء ختم القرآن", en: "Completing the Quran" },
+type DuaBlock = [kind: "text" | "note" | "count" | "aside", text: string];
+type DuaItem = { title?: string; parts: DuaBlock[][] };
+type DuaCategory = { id: number; name: string; items: DuaItem[] };
+type QuranData = { uthmani: string[][]; duas: DuaCategory[] };
+// Categories 1 and 2 open the sourced morning/evening adhkar tool; 3–10 come from duas.json.
+const adhkarCategories: { id: number; ar: string; en: string; time?: AdhkarTime }[] = [
+  { id: 1, ar: "أذكار الصباح", en: "Morning adhkar", time: "morning" },
+  { id: 2, ar: "أذكار المساء", en: "Evening adhkar", time: "evening" },
+  { id: 3, ar: "أذكار النوم", en: "Before sleep" },
+  { id: 4, ar: "أذكار عظيمة", en: "Great adhkar" },
+  { id: 5, ar: "أذكار الاستيقاظ", en: "On waking" },
+  { id: 6, ar: "أذكار الوضوء", en: "Wudu" },
+  { id: 7, ar: "أذكار الصلاة", en: "In prayer" },
+  { id: 8, ar: "أذكار بعد الصلاة", en: "After prayer" },
+  { id: 9, ar: "أذكار المسجد", en: "The mosque" },
+  { id: 10, ar: "دعاء ختم القرآن", en: "Completing the Quran" },
 ];
+// "ثلاث مرات." → 3, "أربعة و ثلاثون مرة" → 34; 0 when the phrase has no plain count.
+const duaCount = (phrase: string) =>
+  /مائة/.test(phrase) ? 100 : /أربعة و ثلاثون/.test(phrase) ? 34 : /ثلاثة و ثلاثون/.test(phrase) ? 33 : /عشر/.test(phrase) ? 10 : /سبع/.test(phrase) ? 7 : /أربع/.test(phrase) ? 4 : /ثلاث/.test(phrase) ? 3 : /مرة واحدة/.test(phrase) ? 1 : 0;
+let quranDataPromise: Promise<QuranData> | null = null;
+// The Quran text never changes once loaded, so plain-spelling conversions are cached per surah.
+const imlaeiCache = new Map<number, string[]>();
+const loadQuranData = () =>
+  (quranDataPromise ||= Promise.all([import("./quran/quran.json"), import("./quran/duas.json")]).then(([quran, duas]) => ({
+    uthmani: quran.default as string[][],
+    duas: duas.default as unknown as DuaCategory[],
+  })));
 // Stop and recitation marks, shown with their Unicode characters.
 const waqfSigns: [string, string][] = [
   ["ۘ", "وقف لازم: يلزم الوقف هنا."],
@@ -1659,7 +1672,7 @@ function QuranReader({ lang }: { lang: Lang }) {
   const [bookmark, setBookmark] = useState<QuranBookmark | null>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("oddah-quran-bookmark") || "null");
-      return saved && uthmani[saved.surahId]?.[saved.ayah - 1] ? saved : null;
+      return saved && saved.ayah >= 1 && saved.ayah <= (ayahCounts[saved.surahId - 1] || 0) ? saved : null;
     } catch {
       return null;
     }
@@ -1677,6 +1690,23 @@ function QuranReader({ lang }: { lang: Lang }) {
   const [targetDays, setTargetDays] = useState(30);
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
+  const [data, setData] = useState<QuranData | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadQuranData().then((value) => live && setData(value), () => live && setLoadError(true));
+    return () => { live = false; };
+  }, []);
+  const quranText = (id: number, script: QuranPrefs["script"]) => {
+    const source = data?.uthmani[id - 1] || [];
+    if (script === "uthmani" || !source.length) return source;
+    if (!imlaeiCache.has(id)) imlaeiCache.set(id, imlaeiAyahs(id, source));
+    return imlaeiCache.get(id)!;
+  };
+  const quranIndex = useMemo(
+    () => (data ? data.uthmani.flatMap((ayahs, s) => ayahs.map((text, a) => ({ id: s + 1, ayah: a + 1, key: searchKey(text) }))) : []),
+    [data],
+  );
   useEffect(() => writeJson("oddah-quran-prefs", prefs), [prefs]);
   useEffect(() => writeJson("oddah-quran-bookmark", bookmark), [bookmark]);
 
@@ -1688,9 +1718,8 @@ function QuranReader({ lang }: { lang: Lang }) {
   const filteredIndex = surahNames
     .map((name, index) => ({ id: index + 1, name }))
     .filter((item) => !indexQuery.trim() || String(item.id) === indexQuery.trim() || searchKey(item.name).includes(searchKey(indexQuery)));
-  const position = surahId ? availableSurahs.indexOf(surahId) : -1;
-  const prevSurah = position > 0 ? availableSurahs[position - 1] : 0;
-  const nextSurah = position >= 0 && position < availableSurahs.length - 1 ? availableSurahs[position + 1] : 0;
+  const prevSurah = surahId > 1 ? surahId - 1 : 0;
+  const nextSurah = surahId && surahId < 114 ? surahId + 1 : 0;
   const read = bookmark ? ayahsBefore[bookmark.surahId - 1] + bookmark.ayah : 0;
   const remaining = totalAyahs - read;
 
@@ -1716,14 +1745,14 @@ function QuranReader({ lang }: { lang: Lang }) {
     copyText(`﴿${body}﴾ ${cite(surahId, from, to)}`);
   };
   const openSurah = (id: number, ayah?: number) => {
-    if (!uthmani[id]) return;
+    if (!id || id > 114) return;
     setView({ type: "surah", id });
     setPanel("");
     setPeek({});
     setMaskFrom(1);
     setMaskTo(0);
     setRangeFrom(1);
-    setRangeTo(Math.min(3, uthmani[id].length));
+    setRangeTo(Math.min(3, ayahCounts[id - 1]));
     window.setTimeout(() => {
       const target = ayah ? document.getElementById(`ayah-${id}-${ayah}`) : document.querySelector(".quran-reader");
       target?.scrollIntoView({ behavior: "smooth", block: ayah ? "center" : "start" });
@@ -1761,7 +1790,7 @@ function QuranReader({ lang }: { lang: Lang }) {
 
       {query.length > 1 && (
         <section className="quran-search-results" aria-live="polite">
-          <p>{results.length ? t(`${results.length} matching ayahs`, `${arabicDigits(results.length)} آية مطابقة`) : t("No matches in the surahs included so far.", "لا توجد نتائج في السور المتاحة حاليًا.")}</p>
+          <p>{results.length ? t(`${results.length} matching ayahs`, `${arabicDigits(results.length)} آية مطابقة`) : t("No matching ayahs.", "لا توجد آيات مطابقة.")}</p>
           {results.slice(0, 50).map((item) => (
             <div className="quran-result" key={`${item.id}:${item.ayah}`}>
               <button onClick={() => { setSearch(""); openSurah(item.id, item.ayah); }} lang="ar" dir="rtl">
@@ -1784,22 +1813,23 @@ function QuranReader({ lang }: { lang: Lang }) {
           <h4>{t("Surahs", "السور")}</h4>
           <input value={indexQuery} onChange={(event) => setIndexQuery(event.target.value)} placeholder={t("Find a surah…", "ابحث عن سورة…")} aria-label={t("Find a surah", "ابحث عن سورة")} />
           <div className="quran-index-list">
-            {filteredIndex.map((item) => {
-              const ready = Boolean(uthmani[item.id]);
-              return (
-                <button key={item.id} className={item.id === surahId ? "active" : ""} disabled={!ready} onClick={() => openSurah(item.id)} title={ready ? undefined : t("Coming soon", "قريبًا")}>
-                  <span>{num(item.id)}</span>
-                  <b lang="ar">{item.name}</b>
-                  {!ready && <small>{t("soon", "قريبًا")}</small>}
-                </button>
-              );
-            })}
+            {filteredIndex.map((item) => (
+              <button key={item.id} className={item.id === surahId ? "active" : ""} onClick={() => openSurah(item.id)}>
+                <span>{num(item.id)}</span>
+                <b lang="ar">{item.name}</b>
+                <small>{num(ayahCounts[item.id - 1])}</small>
+              </button>
+            ))}
           </div>
         </aside>
 
         <section className="quran-reader">
           {view.type === "adhkar" ? (
             <AdhkarTool key={view.time} lang={lang} initialTime={view.time} />
+          ) : view.type === "dua" ? (
+            data ? <DuaList key={view.id} category={data.duas[view.id - 1]} lang={lang} font={quranFontSizes[prefs.font] - 4} onCopy={copyText} /> : <p className="quran-loading">{t("Loading…", "جارٍ التحميل…")}</p>
+          ) : !data ? (
+            <p className="quran-loading">{loadError ? t("Could not load the Quran text. Check your connection and reopen the tool.", "تعذّر تحميل نص القرآن. تحقّق من الاتصال ثم أعد فتح الأداة.") : t("Loading the Quran text…", "جارٍ تحميل نص القرآن…")}</p>
           ) : (
             <>
               <header className="quran-head">
@@ -1895,20 +1925,76 @@ function QuranReader({ lang }: { lang: Lang }) {
         <aside className={panel === "adhkar" ? "quran-adhkar open" : "quran-adhkar"} aria-label={t("Adhkar and duas", "أدعية وأذكار")}>
           <h4>{t("Adhkar & duas", "أدعية وأذكار")}</h4>
           {adhkarCategories.map((item, index) => (
-            <button key={item.id} disabled={!item.time} className={view.type === "adhkar" && view.time === item.time ? "active" : ""} onClick={() => { if (item.time) { setView({ type: "adhkar", time: item.time }); setPanel(""); } }}>
+            <button key={item.id} className={(view.type === "adhkar" && view.time === item.time) || (view.type === "dua" && view.id === item.id) ? "active" : ""} onClick={() => { setView(item.time ? { type: "adhkar", time: item.time } : { type: "dua", id: item.id }); setPanel(""); }}>
               <span>{num(index + 1)}</span>
               <b>{t(item.en, item.ar)}</b>
-              {!item.time && <small>{t("soon", "قريبًا")}</small>}
             </button>
           ))}
         </aside>
       </div>
 
       <p className="quran-source">{t(
-        `Text so far: ${availableSurahs.length} of 114 surahs (Uthmani Hafs, from harmash.com). The rest will be added from a verified open dataset.`,
-        `النص المتاح حاليًا: ${arabicDigits(availableSurahs.length)} من ١١٤ سورة (الرسم العثماني برواية حفص، من موقع هرمش). ستُضاف بقية السور من مصدر مفتوح موثّق.`,
+        "Uthmani (Hafs) text and the adhkar collections from harmash.com; morning and evening adhkar from Hisn al-Muslim. The plain (Imla'ei) text is generated from the Uthmani script and may differ from printed editions in a few words.",
+        "النص بالرسم العثماني (رواية حفص) والأذكار من موقع هرمش، وأذكار الصباح والمساء من حصن المسلم. النص الإملائي مولَّد من الرسم العثماني وقد يختلف في كلمات قليلة عن المطبوع.",
       )}</p>
       {toast && <div className="quran-toast" role="status">{toast}</div>}
+    </div>
+  );
+}
+
+function DuaList({ category, lang, font, onCopy }: { category: DuaCategory; lang: Lang; font: number; onCopy: (text: string) => void }) {
+  const t = (en: string, arabic: string) => (lang === "ar" ? arabic : en);
+  const [done, setDone] = useState<Record<string, number>>({});
+  const parts = category.items.flatMap((item) => item.parts);
+  const counted = parts.filter((part) => part.some(([kind, text]) => kind === "count" && duaCount(text) > 0));
+  const finished = category.items.reduce((sum, item, i) => sum + item.parts.filter((part, j) => {
+    const target = duaCount(part.find(([kind]) => kind === "count")?.[1] || "");
+    return target > 0 && (done[`${i}:${j}`] || 0) >= target;
+  }).length, 0);
+  return (
+    <div className="dua-list">
+      <header className="quran-head">
+        <h3 lang="ar">{category.name}</h3>
+        <span className="quran-head-count">{t(`${category.items.length} items`, `${category.items.length.toLocaleString("ar-SA")} ذكرًا`)}</span>
+      </header>
+      {counted.length > 0 && (
+        <div className="adhkar-progress">
+          <span>{t(`${finished} of ${counted.length} done`, `أُنجز ${finished.toLocaleString("ar-SA")} من ${counted.length.toLocaleString("ar-SA")}`)}</span>
+          <div className="adhkar-bar"><i style={{ width: `${(finished / counted.length) * 100}%` }} /></div>
+        </div>
+      )}
+      <ol className="adhkar-list">
+        {category.items.map((item, i) => (
+          <li key={i} className="adhkar-card dua-card">
+            {item.title && <h4 className="dua-title" lang="ar" dir="rtl">{item.title}</h4>}
+            {item.parts.map((part, j) => {
+              const key = `${i}:${j}`;
+              const target = duaCount(part.find(([kind]) => kind === "count")?.[1] || "");
+              const count = done[key] || 0;
+              const complete = target > 0 && count >= target;
+              const text = part.filter(([kind]) => kind === "text").map(([, value]) => value).join("\n");
+              return (
+                <div key={key} className={complete ? "dua-part done" : "dua-part"} lang="ar" dir="rtl">
+                  {part.map(([kind, value], k) =>
+                    kind === "text" ? <p key={k} className="adhkar-text" style={{ fontSize: font }}>{value}</p>
+                    : kind === "count" ? <span key={k} className="adhkar-times">{value}</span>
+                    : kind === "aside" ? <p key={k} className="adhkar-virtue">{value}</p>
+                    : <span key={k} className="dua-note">{value}</span>,
+                  )}
+                  <div className="adhkar-card-foot">
+                    {target > 0 ? (
+                      <button className="adhkar-counter" onClick={() => setDone((state) => ({ ...state, [key]: Math.min(target, (state[key] || 0) + 1) }))} disabled={complete}>
+                        {complete ? `✓ ${t("Done", "تم")}` : <><strong>{lang === "ar" ? (target - count).toLocaleString("ar-SA") : target - count}</strong><small>{t("left", "متبقٍ")}</small></>}
+                      </button>
+                    ) : <span />}
+                    {text && <div className="adhkar-actions"><button onClick={() => onCopy(text)}>⧉ {t("Copy", "نسخ")}</button></div>}
+                  </div>
+                </div>
+              );
+            })}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
